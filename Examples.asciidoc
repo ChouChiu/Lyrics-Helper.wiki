@@ -14,9 +14,8 @@ fn main() {
 
     if let Some(lines) = &data.lines {
         for line in lines {
-            if let Some(text) = line.text_from_any() {
-                println!("{}", text);
-            }
+            // text_from_any() 适用于所有 LineInfo 变体
+            println!("{}", line.text_from_any());
         }
     }
 }
@@ -32,9 +31,103 @@ fn main() {
     let content = "[00:12.00]Hello World\n[00:15.50]Second line";
     let data = parse(content, LyricsRawTypes::Lrc).unwrap();
 
-    if let Some(track) = &data.track {
-        if let Some(title) = &track.title {
-            println!("标题: {}", title);
+    // 访问歌曲元数据
+    if let Some(meta) = &data.track_metadata {
+        println!("标题: {:?}", meta.title);
+        println!("艺术家: {:?}", meta.artist);
+        println!("专辑: {:?}", meta.album);
+    }
+
+    // 访问歌词行
+    if let Some(lines) = &data.lines {
+        for line in lines {
+            println!("[{:?}] {}", line.start_time(), line.text_from_any());
+        }
+    }
+}
+----
+
+=== 遍历逐字歌词
+
+[source,rust]
+----
+use lyrics_helper::{parse, LyricsRawTypes};
+use lyrics_helper::models::LineInfo;
+
+fn main() {
+    let content = std::fs::read_to_string("lyrics.qrc").unwrap();
+    let data = parse(&content, LyricsRawTypes::Qrc).unwrap();
+
+    if let Some(lines) = &data.lines {
+        for line in lines {
+            match line {
+                LineInfo::Syllable { syllables, .. }
+                | LineInfo::FullSyllable { syllables, .. } => {
+                    for syl in syllables {
+                        println!("  [{},{}] {}", syl.start_time, syl.end_time, syl.text);
+                    }
+                }
+                LineInfo::Line { text, .. }
+                | LineInfo::FullLine { text, .. } => {
+                    println!("{}", text);
+                }
+            }
+        }
+    }
+}
+----
+
+=== 访问翻译和拼音
+
+[source,rust]
+----
+use lyrics_helper::{parse, LyricsRawTypes};
+use lyrics_helper::models::LineInfo;
+
+fn main() {
+    let content = std::fs::read_to_string("lyrics.ttml").unwrap();
+    let data = parse(&content, LyricsRawTypes::Ttml).unwrap();
+
+    if let Some(lines) = &data.lines {
+        for line in lines {
+            // 获取主文本
+            println!("{}", line.text_from_any());
+
+            // 获取中文翻译（如果存在）
+            if let Some(zh) = line.chinese_translation() {
+                println!("  翻译: {}", zh);
+            }
+
+            // 获取所有翻译
+            if let Some(trans) = line.translations() {
+                for (lang, text) in trans {
+                    println!("  [{}] {}", lang, text);
+                }
+            }
+        }
+    }
+}
+----
+
+=== 处理子行（背景和声）
+
+[source,rust]
+----
+use lyrics_helper::{parse, LyricsRawTypes};
+
+fn main() {
+    let content = std::fs::read_to_string("lyrics.qrc").unwrap();
+    let data = parse(&content, LyricsRawTypes::Qrc).unwrap();
+
+    if let Some(lines) = &data.lines {
+        for line in lines {
+            // full_text() 自动将子行文本附加在括号中
+            println!("{}", line.full_text());
+
+            // 也可以单独访问子行
+            if let Some(sub) = line.sub_line() {
+                println!("  子行: {}", sub.text_from_any());
+            }
         }
     }
 }
@@ -56,7 +149,7 @@ fn main() {
 }
 ----
 
-=== 批量转换
+=== 批量转换为所有格式
 
 [source,rust]
 ----
@@ -66,20 +159,36 @@ fn convert_to_all_formats(input: &str) {
     let data = parse_auto(input).unwrap();
 
     let formats = [
-        LyricsTypes::Lrc,
-        LyricsTypes::Qrc,
-        LyricsTypes::Krc,
-        LyricsTypes::Yrc,
-        LyricsTypes::LyricifySyllable,
-        LyricsTypes::LyricifyLines,
+        ("LRC", LyricsTypes::Lrc),
+        ("QRC", LyricsTypes::Qrc),
+        ("KRC", LyricsTypes::Krc),
+        ("YRC", LyricsTypes::Yrc),
+        ("LyricifySyllable", LyricsTypes::LyricifySyllable),
+        ("LyricifyLines", LyricsTypes::LyricifyLines),
     ];
 
-    for fmt in formats {
+    for (name, fmt) in formats {
         match generate_string(&data, fmt) {
-            Ok(output) => println!("=== {:?} ===\n{}\n", fmt, output),
-            Err(e) => println!("=== {:?} === Error: {}\n", fmt, e),
+            Some(output) => println!("=== {} ===\n{}\n", name, output),
+            None => println!("=== {} === (not supported)\n", name),
         }
     }
+}
+----
+
+=== 跨格式转换（QRC -> LRC）
+
+[source,rust]
+----
+use lyrics_helper::{parse, generate_string, LyricsRawTypes, LyricsTypes};
+
+fn main() {
+    let qrc_content = std::fs::read_to_string("lyrics.qrc").unwrap();
+    let data = parse(&qrc_content, LyricsRawTypes::Qrc).unwrap();
+
+    // QRC 逐字 -> LRC 逐行（音节信息会丢失）
+    let lrc = generate_string(&data, LyricsTypes::Lrc).unwrap();
+    println!("{}", lrc);
 }
 ----
 
@@ -87,17 +196,56 @@ fn convert_to_all_formats(input: &str) {
 
 [source,rust]
 ----
-use lyrics_helper::{decrypt_qrc, decrypt_krc};
+use lyrics_helper::{decrypt_qrc, decrypt_krc, parse, LyricsRawTypes};
 
 fn main() {
-    // 解密 QRC
-    let qrc_decrypted = decrypt_qrc("encrypted_qrc_content").unwrap();
-    println!("{}", qrc_decrypted);
+    // 解密 QRC 并解析
+    let qrc_encrypted = std::fs::read_to_string("encrypted.qrc").unwrap();
+    if let Some(decrypted) = decrypt_qrc(&qrc_encrypted) {
+        let data = parse(&decrypted, LyricsRawTypes::Qrc).unwrap();
+        println!("QRC: {} 行歌词", data.lines.as_ref().map_or(0, |l| l.len()));
+    }
 
-    // 解密 KRC
-    let krc_bytes = std::fs::read("encrypted.krc").unwrap();
-    let krc_decrypted = decrypt_krc(&krc_bytes).unwrap();
-    println!("{}", krc_decrypted);
+    // 解密 KRC 并解析
+    let krc_encrypted = std::fs::read_to_string("encrypted.krc").unwrap();
+    if let Some(decrypted) = decrypt_krc(&krc_encrypted) {
+        let data = parse(&decrypted, LyricsRawTypes::Krc).unwrap();
+        println!("KRC: {} 行歌词", data.lines.as_ref().map_or(0, |l| l.len()));
+    }
+}
+----
+
+== 时间偏移
+
+[source,rust]
+----
+use lyrics_helper::{parse, generate_string, LyricsRawTypes, LyricsTypes};
+use lyrics_helper::helpers::offset_helper::add_offset;
+
+fn main() {
+    let content = "[00:12.00]Hello World\n[00:15.50]Second line";
+    let mut data = parse(content, LyricsRawTypes::Lrc).unwrap();
+
+    // 将所有歌词提前 500ms
+    if let Some(lines) = &mut data.lines {
+        add_offset(lines, -500);
+    }
+
+    let output = generate_string(&data, LyricsTypes::Lrc).unwrap();
+    println!("{}", output);
+}
+----
+
+== 自动格式检测
+
+[source,rust]
+----
+use lyrics_helper::helpers::type_helper::get_lyrics_types;
+
+fn main() {
+    let content = std::fs::read_to_string("unknown_format.txt").unwrap();
+    let detected = get_lyrics_types(&content);
+    println!("检测到格式: {:?}", detected);
 }
 ----
 
@@ -118,10 +266,20 @@ cargo run --example demo -- generate lyrics-helper/tests/test_data/LrcDemo.txt l
 
 # 自动检测
 cargo run --example demo -- detect lyrics-helper/tests/test_data/LrcDemo.txt
+
+# 解密 QRC
+cargo run --example demo -- decrypt-qrc encrypted.qrc
+
+# 解密 KRC
+cargo run --example demo -- decrypt-krc encrypted.krc
+
+# 生成器演示
+cargo run --example demo -- generators-demo
 ----
 
 == 相关页面
 
-* link:API-Reference[API-Reference] - 完整 API 说明
-* link:Search[Search] - 搜索功能示例
-* link:Decryption[Decryption] - 解密功能详情
+* link:API-Reference[API-Reference] -- 完整 API 说明
+* link:Search[Search] -- 搜索功能示例
+* link:Decryption[Decryption] -- 解密功能详情
+* link:Helpers[Helpers] -- 辅助工具

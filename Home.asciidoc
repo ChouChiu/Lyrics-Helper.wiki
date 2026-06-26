@@ -9,13 +9,13 @@ Rust 歌词工具库，支持解析、生成、解密、搜索多种歌词格式
 | *功能* | *格式*
 
 | 解析
-| Lyricify Syllable, Lyricify Lines, LRC, QRC, KRC, YRC, TTML, Spotify JSON, Musixmatch JSON, Apple Music
+| Lyricify Syllable, Lyricify Lines, LRC, QRC, KRC, YRC, TTML, Spotify JSON, Musixmatch JSON, Apple Music JSON
 
 | 生成
 | Lyricify Syllable, Lyricify Lines, LRC, QRC, KRC, YRC
 
 | 解密
-| QRC, KRC
+| QRC (AES/ECB), KRC (DES/ECB + zlib)
 
 | 搜索
 | QQ 音乐, 网易云音乐, 酷狗音乐, 汽水音乐, Apple Music, Musixmatch, LRCLIB, Spotify
@@ -38,23 +38,35 @@ fn main() {
 
     if let Some(lines) = &data.lines {
         println!("共 {} 行歌词", lines.len());
+        if let Some(first) = lines.first() {
+            println!("第一行: {}", first.text_from_any());
+        }
     }
 }
 ----
 
+== 核心特性
+
+* **自动格式检测** -- `parse_auto()` 自动识别 LRC、QRC、KRC、YRC、TTML、Spotify、Musixmatch、Lyricify 等格式
+* **逐字歌词支持** -- 音节级（Syllable）和行级（Line）两种模式，支持子行（背景和声）、翻译、拼音
+* **跨平台搜索** -- 8 个音乐平台的歌曲搜索与歌词获取
+* **离线可用** -- 禁用 `search` feature 即可纯离线使用，无网络依赖
+* **门面模式** -- 用户只需依赖 `lyrics-helper`，通过 `use lyrics_helper::*` 访问全部功能
+
 == Wiki 页面
 
-* link:Getting-Started[Getting-Started] - 安装与基本用法
-* link:Supported-Formats[Supported-Formats] - 支持的歌词格式详解
-* link:API-Reference[API-Reference] - 核心 API 说明
-* link:Architecture[Architecture] - 项目架构与 crate 结构
-* link:Examples[Examples] - 完整使用示例
-* link:Search[Search] - 搜索功能使用指南
-* link:Decryption[Decryption] - 歌词解密功能
+* link:Getting-Started[Getting-Started] -- 安装与基本用法
+* link:Supported-Formats[Supported-Formats] -- 支持的歌词格式详解
+* link:API-Reference[API-Reference] -- 核心 API 说明
+* link:Architecture[Architecture] -- 项目架构与 crate 结构
+* link:Examples[Examples] -- 完整使用示例
+* link:Search[Search] -- 搜索功能使用指南
+* link:Decryption[Decryption] -- 歌词解密功能
+* link:Helpers[Helpers] -- 辅助工具模块
 
 == 项目信息
 
 * *License*: Apache-2.0
 * *Rust Edition*: 2024 (需要 Rust 1.85+)
-* *Repository*: https://github.com/ChouChiu/Lyrics-Helper[GitHub]
+* *Repository*: https://github.com/ChouChiu/Lyricify-Lyrics-Helper[GitHub]
 * *Crates.io*: https://crates.io/crates/lyrics-helper[lyrics-helper]

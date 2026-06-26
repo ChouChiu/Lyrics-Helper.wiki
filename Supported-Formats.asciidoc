@@ -7,44 +7,52 @@
 | 格式 | 类型枚举 | 说明
 
 | LRC
-| `Lrc`
+| `LyricsRawTypes::Lrc`
 | 标准 LRC 歌词格式，广泛使用
 
 | QRC
-| `Qrc`
+| `LyricsRawTypes::Qrc`
 | QQ 音乐歌词格式，支持逐字
 
+| QRC Full
+| `LyricsRawTypes::QrcFull`
+| QQ 音乐完整版，含额外元数据
+
 | KRC
-| `Krc`
+| `LyricsRawTypes::Krc`
 | 酷狗歌词格式，支持逐字，需解密
 
 | YRC
-| `Yrc`
+| `LyricsRawTypes::Yrc`
 | 网易云音乐逐字歌词格式
 
+| YRC Full
+| `LyricsRawTypes::YrcFull`
+| 网易云完整版，含额外元数据
+
 | TTML
-| `Ttml`
-| Apple Music / iTunes 歌词格式
+| `LyricsRawTypes::Ttml`
+| Apple Music / iTunes 歌词格式 (W3C 标准)
+
+| Apple JSON
+| `LyricsRawTypes::AppleJson`
+| Apple Music JSON 格式
 
 | Spotify JSON
-| `Spotify`
+| `LyricsRawTypes::Spotify`
 | Spotify 歌词 JSON 格式
 
 | Musixmatch JSON
-| `Musixmatch`
+| `LyricsRawTypes::Musixmatch`
 | Musixmatch 歌词 JSON 格式
 
 | Lyricify Syllable
-| `LyricifySyllable`
+| `LyricsRawTypes::LyricifySyllable`
 | Lyricify 逐音节格式
 
 | Lyricify Lines
-| `LyricifyLines`
+| `LyricsRawTypes::LyricifyLines`
 | Lyricify 逐行格式
-
-| Apple Music
-| `AppleMusic`
-| Apple Music 歌词格式
 |===
 
 == 生成格式
@@ -54,71 +62,150 @@
 | 格式 | 类型枚举 | 说明
 
 | LRC
-| `Lrc`
+| `LyricsTypes::Lrc`
 | 标准 LRC 输出
 
 | QRC
-| `Qrc`
+| `LyricsTypes::Qrc`
 | QQ 音乐格式输出
 
 | KRC
-| `Krc`
+| `LyricsTypes::Krc`
 | 酷狗格式输出
 
 | YRC
-| `Yrc`
+| `LyricsTypes::Yrc`
 | 网易云逐字格式输出
 
 | Lyricify Syllable
-| `LyricifySyllable`
+| `LyricsTypes::LyricifySyllable`
 | Lyricify 逐音节输出
 
 | Lyricify Lines
-| `LyricifyLines`
+| `LyricsTypes::LyricifyLines`
 | Lyricify 逐行输出
 |===
 
-== 解密格式
-
-[cols="1,3"]
-|===
-| 格式 | 说明
-
-| QRC
-| QQ 音乐加密歌词，使用 AES/ECB 解密
-
-| KRC
-| 酷狗加密歌词，使用 DES/ECB + zlib 解压
-|===
-
-== 格式特征
+== 格式详解
 
 === LRC
 
+最广泛使用的歌词格式，行级同步。
+
 ----
+[ti:Song Title]
+[ar:Artist Name]
+[al:Album Name]
 [00:12.00]Hello World
 [00:15.50]Second line
+[00:20.00]Third line
 ----
 
-=== QRC（逐字）
+* 同步类型：`LineSynced`
+* 支持 LRC 头部标签（ti, ar, al, by, offset 等）
+* 时间戳格式：`[mm:ss.xx]`
+
+=== QRC
+
+QQ 音乐逐字歌词格式，在 LRC 基础上增加音节级时间戳。
 
 ----
 [00:12.00]He(0,300)llo(300,600) Wo(600,900)rld(900,1200)
 ----
 
-=== KRC（逐字，加密）
+* 同步类型：`SyllableSynced`
+* 音节格式：`文本(开始偏移ms,结束偏移ms)`
+* 时间戳为相对于行开始时间的偏移
 
-二进制格式，需通过 `decrypt_krc()` 解密后解析。
+=== KRC
 
-=== YRC（逐字）
+酷狗音乐逐字歌词格式，二进制加密。
 
-JSON 格式，包含逐字时间戳信息。
+* 同步类型：`SyllableSynced`
+* 需通过 `decrypt_krc()` 解密后才能解析
+* 使用 DES/ECB 加密 + zlib 压缩
+* 文件头包含 4 字节魔数和密钥
+* 详见 link:Decryption[Decryption]
 
-=== TTML
+=== YRC
 
-XML 格式，Apple Music 使用的 W3C 标准歌词格式。
+网易云音乐逐字歌词格式，JSON 结构。
+
+* 同步类型：`SyllableSynced`
+* JSON 数组，每行包含时间戳和逐字信息
+* `YrcFull` 变体额外包含翻译和元数据
+
+=== TTML (Apple Music)
+
+Apple Music 使用的 W3C 标准歌词格式，基于 XML。
+
+* 同步类型：`SyllableSynced` 或 `LineSynced`
+* 支持多语言翻译
+* 使用 `<p>` 标签表示行，`<span>` 表示音节
+* 包含对齐方式和样式信息
+
+=== Spotify JSON
+
+Spotify 歌词 API 返回的 JSON 格式。
+
+* 同步类型：`LineSynced` 或 `Unsynced`
+* JSON 结构包含 `lines` 数组
+* 每行有 `startTimeMs`、`words`、`syllables` 等字段
+* 支持逐字（syllable）和逐行两种模式
+
+=== Musixmatch JSON
+
+Musixmatch 歌词平台的 JSON 格式。
+
+* 同步类型：`LineSynced` 或 `Unsynced`
+* 支持翻译和逐字同步
+
+=== Lyricify Syllable
+
+Lyricify 专用的逐音节格式。
+
+----
+[0,1000](0,500)He(500,1000)llo
+[1000,2500](1000,1500)Wo(1500,2000)rld(2000,2500)!
+----
+
+* 同步类型：`SyllableSynced`
+* 行格式：`[开始ms,结束ms](偏移ms,持续ms)文本...`
+* 支持子行（背景和声）
+
+=== Lyricify Lines
+
+Lyricify 专用的逐行格式。
+
+----
+[0,1000]Hello World
+[1000,2500]Second line
+----
+
+* 同步类型：`LineSynced`
+* 行格式：`[开始ms,结束ms]文本`
+
+== 格式转换矩阵
+
+[cols="7"]
+|===
+| 输入\输出 | LRC | QRC | KRC | YRC | Lyricify Syllable | Lyricify Lines
+
+| LRC           | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+| QRC           | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+| KRC           | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+| YRC           | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+| TTML          | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+| Spotify       | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+| Musixmatch    | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+| Lyricify Syl  | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+| Lyricify Line | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+|===
+
+所有解析格式均可转换为任意生成格式。
 
 == 相关页面
 
-* link:API-Reference[API-Reference] - 解析和生成 API
-* link:Decryption[Decryption] - 解密功能详情
+* link:API-Reference[API-Reference] -- 解析和生成 API
+* link:Decryption[Decryption] -- 解密功能详情
+* link:Examples[Examples] -- 格式转换示例

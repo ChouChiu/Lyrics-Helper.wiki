@@ -18,6 +18,8 @@ cargo add lyrics-helper --no-default-features
 
 === 自动检测格式并解析
 
+`parse_auto()` 会自动检测输入文本的歌词格式并解析为统一的 `LyricsData` 结构：
+
 [source,rust]
 ----
 use lyrics_helper::parse_auto;
@@ -28,14 +30,19 @@ fn main() {
 
     if let Some(lines) = &data.lines {
         println!("共 {} 行歌词", lines.len());
-        if let Some(first) = lines.first() {
-            println!("第一行: {:?}", first.text_from_any());
+        for line in lines {
+            // text_from_any() 适用于所有 LineInfo 变体
+            println!("[{:?}] {}", line.start_time(), line.text_from_any());
         }
     }
 }
 ----
 
+自动检测支持的格式：LRC、QRC、KRC、YRC、TTML、Spotify JSON、Musixmatch JSON、Lyricify Syllable、Lyricify Lines。
+
 === 指定格式解析
+
+当已知输入格式时，使用 `parse()` 可避免检测开销：
 
 [source,rust]
 ----
@@ -44,11 +51,25 @@ use lyrics_helper::{parse, LyricsRawTypes};
 fn main() {
     let lrc_content = "[00:12.00]Hello World\n[00:15.50]Second line";
     let data = parse(lrc_content, LyricsRawTypes::Lrc).unwrap();
-    println!("{:#?}", data);
+
+    // 访问歌曲元数据
+    if let Some(meta) = &data.track_metadata {
+        println!("标题: {:?}", meta.title);
+        println!("艺术家: {:?}", meta.artist);
+    }
+
+    // 访问歌词行
+    if let Some(lines) = &data.lines {
+        for line in lines {
+            println!("{}", line.text_from_any());
+        }
+    }
 }
 ----
 
 === 格式转换
+
+解析后可生成为任意支持的输出格式：
 
 [source,rust]
 ----
@@ -61,6 +82,40 @@ fn main() {
     // LRC -> QRC
     let qrc_output = generate_string(&data, LyricsTypes::Qrc).unwrap();
     println!("{}", qrc_output);
+
+    // LRC -> Lyricify Syllable
+    let lyricify_output = generate_string(&data, LyricsTypes::LyricifySyllable).unwrap();
+    println!("{}", lyricify_output);
+}
+----
+
+=== 访问逐字歌词
+
+对于支持逐字的格式（QRC、KRC、YRC、Lyricify Syllable），歌词行包含音节（syllable）信息：
+
+[source,rust]
+----
+use lyrics_helper::{parse, LyricsRawTypes};
+use lyrics_helper::models::LineInfo;
+
+fn main() {
+    let content = std::fs::read_to_string("lyrics.qrc").unwrap();
+    let data = parse(&content, LyricsRawTypes::Qrc).unwrap();
+
+    if let Some(lines) = &data.lines {
+        for line in lines {
+            match line {
+                LineInfo::Syllable { syllables, .. } | LineInfo::FullSyllable { syllables, .. } => {
+                    for syl in syllables {
+                        println!("  [{},{}] {}", syl.start_time, syl.end_time, syl.text);
+                    }
+                }
+                LineInfo::Line { text, .. } | LineInfo::FullLine { text, .. } => {
+                    println!("{}", text);
+                }
+            }
+        }
+    }
 }
 ----
 
@@ -70,7 +125,7 @@ fn main() {
 
 [source,bash]
 ----
-# 解析/生成/解密演示
+# 查看所有解析器演示
 cargo run --example demo -- parsers-demo
 
 # 解析指定文件
@@ -78,10 +133,19 @@ cargo run --example demo -- parse lyrics-helper/tests/test_data/LrcDemo.txt lrc
 
 # 格式转换
 cargo run --example demo -- generate lyrics-helper/tests/test_data/LrcDemo.txt lrc qrc
+
+# 自动检测格式
+cargo run --example demo -- detect lyrics-helper/tests/test_data/LrcDemo.txt
+
+# 解密演示
+cargo run --example demo -- decrypt-qrc encrypted.qrc
+cargo run --example demo -- decrypt-krc encrypted.krc
 ----
 
 == 下一步
 
-* link:Supported-Formats[Supported-Formats] - 了解支持的歌词格式
-* link:API-Reference[API-Reference] - 查看完整 API
-* link:Search[Search] - 使用搜索功能
+* link:Supported-Formats[Supported-Formats] -- 了解支持的歌词格式
+* link:API-Reference[API-Reference] -- 查看完整 API
+* link:Search[Search] -- 使用搜索功能
+* link:Decryption[Decryption] -- 歌词解密
+* link:Helpers[Helpers] -- 辅助工具

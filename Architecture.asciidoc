@@ -9,13 +9,16 @@ Lyricify-Lyrics-Helper/
 ├── Cargo.toml                   # workspace 定义
 ├── lyrics-core/                 # 核心模型与 traits
 │   └── src/
-│       ├── models/              # 数据模型 (LyricsData, LineInfo, ...)
-│       ├── traits/              # trait 定义 (LyricsParser, LyricsGenerator, ...)
-│       └── helpers/             # 辅助工具 (chinese, string, math, offset, ...)
+│       ├── models/              # 数据模型 (LyricsData, LineInfo, SyllableInfo, ...)
+│       ├── traits/              # trait 定义 (LyricsParser, LyricsGenerator, LyricsDecrypter)
+│       └── helpers/             # 辅助工具 (chinese, string, math, offset, type detection)
 ├── lyrics-parsers/              # 各格式解析器实现
 ├── lyrics-generators/           # 各格式生成器实现
 ├── lyrics-crypto/               # QRC/KRC 解密 (AES/DES)
 ├── lyrics-search/               # 各平台搜索 (search feature)
+│   └── src/
+│       ├── searchers/           # Searcher trait + 各平台实现
+│       └── providers/           # 底层 API 客户端
 └── lyrics-helper/               # 门面 crate，re-export 全部
 ----
 
@@ -26,17 +29,43 @@ lyrics-core
   ├── lyrics-parsers
   ├── lyrics-generators
   ├── lyrics-crypto
-  │     └── lyrics-search
+  │     └── lyrics-search (同时依赖 lyrics-core 和 lyrics-crypto)
   └─────────── lyrics-helper (facade)
 ----
 
-`lyrics-search` 同时依赖 `lyrics-core` 和 `lyrics-crypto`。
+* `lyrics-core` -- 基础层，定义模型和 traits，无外部依赖（仅 serde）
+* `lyrics-parsers` -- 依赖 `lyrics-core`，实现各格式解析器
+* `lyrics-generators` -- 依赖 `lyrics-core`，实现各格式生成器
+* `lyrics-crypto` -- 依赖 `lyrics-core` + `flate2` + `base64`，实现解密
+* `lyrics-search` -- 依赖 `lyrics-core` + `lyrics-crypto` + `reqwest` + `tokio`（feature-gated）
+* `lyrics-helper` -- 门面 crate，re-export 所有子 crate
 
 == 设计模式
 
 === 门面模式 (Facade)
 
-`lyrics-helper` 是唯一的用户入口，re-export 所有子 crate 的公共 API。用户只需：
+`lyrics-helper` 是唯一的用户入口，re-export 所有子 crate 的公共 API：
+
+[source,rust]
+----
+// lyrics-helper/src/lib.rs
+pub use lyrics_core::*;              // 模型、traits、helpers
+pub use lyrics_parsers as parsers;
+pub use lyrics_generators as generators;
+pub use lyrics_crypto as decrypter;
+pub use lyrics_search as search;     // #[cfg(feature = "search")]
+pub use lyrics_search::searchers;    // #[cfg(feature = "search")]
+pub use lyrics_search::providers;    // #[cfg(feature = "search")]
+
+// 顶层便捷函数
+pub use lyrics_parsers::parsers::parse_lyrics as parse;
+pub use lyrics_parsers::parsers::parse_lyrics_auto as parse_auto;
+pub use lyrics_generators::generate_string;
+pub use lyrics_crypto::decrypter::qrc::decrypter::decrypt_lyrics as decrypt_qrc;
+pub use lyrics_crypto::decrypter::krc::decrypter::decrypt_lyrics as decrypt_krc;
+----
+
+用户只需：
 
 [source,bash]
 ----
@@ -52,21 +81,66 @@ use lyrics_helper::*;
 
 核心 trait 定义在 `lyrics-core/src/traits/`：
 
-* `LyricsParser` - 解析器 trait
-* `LyricsGenerator` - 生成器 trait
-* `LyricsDecrypter` - 解密器 trait
+* `LyricsParser` -- 解析器 trait，定义 `parse()` 方法
+* `LyricsGenerator` -- 生成器 trait，定义 `generate()` 方法
+* `LyricsDecrypter` -- 解密器 trait，定义 `decrypt()` 方法
+
+每种格式实现对应的 trait，由 `parsers::parse_lyrics()` 和 `generators::generate_string()` 统一调度。
+
+=== 数据模型层次
+
+----
+LyricsData (顶层容器)
+├── FileInfo (格式信息)
+│   ├── lyrics_type: LyricsTypes
+│   ├── sync_types: SyncTypes
+│   └── additional_info: AdditionalFileInfo
+├── lines: Vec<LineInfo> (歌词行)
+│   ├── Line (简单行)
+│   │   ├── text, start_time, end_time
+│   │   └── sub_line (子行/背景和声)
+│   ├── Syllable (音节行)
+│   │   ├── syllables: Vec<SyllableInfo>
+│   │   └── sub_line
+│   ├── FullLine (完整行: 文本 + 翻译 + 拼音)
+│   └── FullSyllable (完整音节行: 音节 + 翻译 + 拼音)
+├── writers: Vec<String> (歌词作者)
+└── track_metadata: TrackMetadata (歌曲元数据)
+    ├── title, artist, album, duration_ms
+    ├── artists, album_artists (列表形式)
+    ├── isrc, language, spotify_id
+    └── spotify_uri()
+----
 
 === Feature Gating
 
-`lyrics-search` 的依赖（reqwest, tokio, async-trait 等）通过 `search` feature 控制：
+`lyrics-search` 的依赖通过 `search` feature 控制：
+
+[source,toml]
+----
+# lyrics-search/Cargo.toml
+[features]
+default = ["search"]
+search = ["dep:reqwest", "dep:tokio", "dep:async-trait", "dep:urlencoding", "dep:rand"]
+----
+
+[source,toml]
+----
+# lyrics-helper/Cargo.toml
+[features]
+default = ["search"]
+search = ["dep:lyrics-search", "lyrics-search/search"]
+----
+
+离线模式：
 
 [source,bash]
 ----
-# 离线模式
 cargo add lyrics-helper --no-default-features
 ----
 
 == 相关页面
 
-* link:API-Reference[API-Reference] - API 详情
-* link:Getting-Started[Getting-Started] - 快速上手
+* link:API-Reference[API-Reference] -- API 详情
+* link:Getting-Started[Getting-Started] -- 快速上手
+* link:Helpers[Helpers] -- 辅助工具模块

@@ -4,7 +4,7 @@
 
 == QRC 解密
 
-QRC 歌词使用 AES/ECB 模式加密。
+QRC 歌词使用 AES/ECB 模式加密。`decrypt_qrc()` 接受 Base64 编码的加密内容，返回解密后的 QRC 格式文本。
 
 [source,rust]
 ----
@@ -13,8 +13,8 @@ use lyrics_helper::decrypt_qrc;
 fn main() {
     let encrypted = "encrypted_qrc_content_here";
     match decrypt_qrc(encrypted) {
-        Ok(decrypted) => println!("解密结果:\n{}", decrypted),
-        Err(e) => println!("解密失败: {}", e),
+        Some(decrypted) => println!("解密结果:\n{}", decrypted),
+        None => println!("解密失败"),
     }
 }
 ----
@@ -27,25 +27,41 @@ use lyrics_helper::{decrypt_qrc, parse, LyricsRawTypes};
 
 fn main() {
     let encrypted = "encrypted_qrc_content";
-    let decrypted = decrypt_qrc(encrypted).unwrap();
-    let data = parse(&decrypted, LyricsRawTypes::Qrc).unwrap();
-    println!("{:#?}", data);
+    if let Some(decrypted) = decrypt_qrc(encrypted) {
+        let data = parse(&decrypted, LyricsRawTypes::Qrc).unwrap();
+        println!("解析到 {} 行歌词", data.lines.as_ref().map_or(0, |l| l.len()));
+    }
 }
 ----
 
 == KRC 解密
 
-KRC 歌词使用 DES/ECB 加密 + zlib 压缩。
+KRC 歌词使用 DES/ECB 加密 + zlib 压缩。`decrypt_krc()` 接受 KRC 文件内容（Base64 编码），返回解密后的文本。
 
 [source,rust]
 ----
 use lyrics_helper::decrypt_krc;
 
 fn main() {
-    let krc_bytes = std::fs::read("encrypted.krc").unwrap();
-    match decrypt_krc(&krc_bytes) {
-        Ok(decrypted) => println!("解密结果:\n{}", decrypted),
-        Err(e) => println!("解密失败: {}", e),
+    let krc_content = std::fs::read_to_string("encrypted.krc").unwrap();
+    match decrypt_krc(&krc_content) {
+        Some(decrypted) => println!("解密结果:\n{}", decrypted),
+        None => println!("解密失败"),
+    }
+}
+----
+
+解密后同样可以继续解析：
+
+[source,rust]
+----
+use lyrics_helper::{decrypt_krc, parse, LyricsRawTypes};
+
+fn main() {
+    let krc_content = std::fs::read_to_string("encrypted.krc").unwrap();
+    if let Some(decrypted) = decrypt_krc(&krc_content) {
+        let data = parse(&decrypted, LyricsRawTypes::Krc).unwrap();
+        println!("解析到 {} 行歌词", data.lines.as_ref().map_or(0, |l| l.len()));
     }
 }
 ----
@@ -54,22 +70,26 @@ fn main() {
 
 [cols="1,1,1,2"]
 |===
-| 格式 | 加密算法 | 压缩 | 文件头
+| 格式 | 加密算法 | 压缩 | 说明
 
 | QRC
 | AES-128-ECB
 | 无
-| 无特殊头
+| Base64 编码的加密内容
 
 | KRC
 | DES-ECB
 | zlib
-| 4 字节魔数 + 密钥
+| 文件头包含 4 字节魔数 + 密钥
 |===
 
-解密实现在 `lyrics-crypto` crate 中，依赖 `flate2`（zlib）和 `base64`。
+解密实现在 `lyrics-crypto` crate 中，依赖：
+
+* `flate2` -- zlib 解压（KRC）
+* `base64` -- Base64 编解码
 
 == 相关页面
 
-* link:API-Reference[API-Reference] - 解密 API 说明
-* link:Supported-Formats[Supported-Formats] - 格式详情
+* link:API-Reference[API-Reference] -- 解密 API 说明
+* link:Supported-Formats[Supported-Formats] -- 格式详情
+* link:Examples[Examples] -- 解密示例

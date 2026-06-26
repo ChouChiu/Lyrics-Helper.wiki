@@ -1,4 +1,4 @@
-= Lyricify Lyrics Helper =
+= Lyrics Helper =
 
 == 入门 ==
 

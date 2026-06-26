@@ -2,19 +2,16 @@
 
 == 安装
 
-在 `Cargo.toml` 中添加依赖：
-
-[source,toml]
+[source,bash]
 ----
-[dependencies]
-lyrics-helper = "0.1.1"
+cargo add lyrics-helper
 ----
 
 如需离线使用（不需要搜索功能）：
 
-[source,toml]
+[source,bash]
 ----
-lyrics-helper = { version = "0.1.1", default-features = false }
+cargo add lyrics-helper --no-default-features
 ----
 
 == 基本用法

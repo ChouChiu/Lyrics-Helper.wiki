@@ -6,9 +6,9 @@
 
 搜索功能通过 `search` feature 控制，默认已启用。如需禁用：
 
-[source,toml]
+[source,bash]
 ----
-lyrics-helper = { version = "0.1.1", default-features = false }
+cargo add lyrics-helper --no-default-features
 ----
 
 搜索功能依赖 `reqwest` 和 `tokio`。

@@ -38,9 +38,9 @@ lyrics-core
 
 `lyrics-helper` 是唯一的用户入口，re-export 所有子 crate 的公共 API。用户只需：
 
-[source,toml]
+[source,bash]
 ----
-lyrics-helper = "0.1.1"
+cargo add lyrics-helper
 ----
 
 [source,rust]
@@ -60,10 +60,10 @@ use lyrics_helper::*;
 
 `lyrics-search` 的依赖（reqwest, tokio, async-trait 等）通过 `search` feature 控制：
 
-[source,toml]
+[source,bash]
 ----
 # 离线模式
-lyrics-helper = { version = "0.1.1", default-features = false }
+cargo add lyrics-helper --no-default-features
 ----
 
 == 相关页面

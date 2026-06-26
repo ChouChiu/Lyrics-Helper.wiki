@@ -1,5 +1,3 @@
-'''
+link:Home[首页] · link:Getting-Started[快速开始] · link:Supported-Formats[格式] · link:API-Reference[API] · link:Architecture[架构] · link:Examples[示例] · link:Search[搜索] · link:Decryption[解密]
 
-* link:Home[首页] | link:Getting-Started[快速开始] | link:API-Reference[API] | link:Examples[示例] | link:Search[搜索] | link:Decryption[解密]
-
-© {localdate} https://github.com/ChouChiu/Lyrics-Helper[Lyrics Helper] · Apache-2.0 License
+https://github.com/ChouChiu/Lyrics-Helper[Lyrics Helper] — https://crates.io/crates/lyrics-helper[crates.io] · Apache-2.0

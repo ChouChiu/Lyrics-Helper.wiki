@@ -1,4 +1,4 @@
-= API Reference
+= API 参考
 
 所有 API 通过 `lyrics-helper` 门面 crate 暴露，使用 `use lyrics_helper::*` 即可访问。
 

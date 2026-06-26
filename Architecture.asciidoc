@@ -1,4 +1,4 @@
-= Architecture
+= 架构
 
 == Workspace 结构
 

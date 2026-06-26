@@ -85,6 +85,6 @@ cargo run --example demo -- generate lyrics-helper/tests/test_data/LrcDemo.txt l
 
 == 下一步
 
-* <<Supported-Formats>> - 了解支持的歌词格式
-* <<API-Reference>> - 查看完整 API
-* <<Search>> - 使用搜索功能
+* link:Supported-Formats[Supported-Formats] - 了解支持的歌词格式
+* link:API-Reference[API-Reference] - 查看完整 API
+* link:Search[Search] - 使用搜索功能

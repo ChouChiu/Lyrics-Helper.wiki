@@ -71,5 +71,5 @@ fn main() {
 
 == 相关页面
 
-* <<API-Reference>> - 解密 API 说明
-* <<Supported-Formats>> - 格式详情
+* link:API-Reference[API-Reference] - 解密 API 说明
+* link:Supported-Formats[Supported-Formats] - 格式详情

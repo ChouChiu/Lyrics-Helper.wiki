@@ -133,5 +133,5 @@ pub struct TrackMetadata {
 
 == 相关页面
 
-* <<Getting-Started>> - 基本用法
-* <<Examples>> - 完整示例代码
+* link:Getting-Started[Getting-Started] - 基本用法
+* link:Examples[Examples] - 完整示例代码

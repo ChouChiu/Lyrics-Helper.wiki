@@ -45,13 +45,13 @@ fn main() {
 
 == Wiki 页面
 
-* <<Getting-Started>> - 安装与基本用法
-* <<Supported-Formats>> - 支持的歌词格式详解
-* <<API-Reference>> - 核心 API 说明
-* <<Architecture>> - 项目架构与 crate 结构
-* <<Examples>> - 完整使用示例
-* <<Search>> - 搜索功能使用指南
-* <<Decryption>> - 歌词解密功能
+* link:Getting-Started[Getting-Started] - 安装与基本用法
+* link:Supported-Formats[Supported-Formats] - 支持的歌词格式详解
+* link:API-Reference[API-Reference] - 核心 API 说明
+* link:Architecture[Architecture] - 项目架构与 crate 结构
+* link:Examples[Examples] - 完整使用示例
+* link:Search[Search] - 搜索功能使用指南
+* link:Decryption[Decryption] - 歌词解密功能
 
 == 项目信息
 

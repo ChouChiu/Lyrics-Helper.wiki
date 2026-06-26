@@ -68,5 +68,5 @@ lyrics-helper = { version = "0.1.1", default-features = false }
 
 == 相关页面
 
-* <<API-Reference>> - API 详情
-* <<Getting-Started>> - 快速上手
+* link:API-Reference[API-Reference] - API 详情
+* link:Getting-Started[Getting-Started] - 快速上手

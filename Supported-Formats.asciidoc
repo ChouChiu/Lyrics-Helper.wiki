@@ -120,5 +120,5 @@ XML 格式，Apple Music 使用的 W3C 标准歌词格式。
 
 == 相关页面
 
-* <<API-Reference>> - 解析和生成 API
-* <<Decryption>> - 解密功能详情
+* link:API-Reference[API-Reference] - 解析和生成 API
+* link:Decryption[Decryption] - 解密功能详情

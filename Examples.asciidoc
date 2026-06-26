@@ -122,6 +122,6 @@ cargo run --example demo -- detect lyrics-helper/tests/test_data/LrcDemo.txt
 
 == 相关页面
 
-* <<API-Reference>> - 完整 API 说明
-* <<Search>> - 搜索功能示例
-* <<Decryption>> - 解密功能详情
+* link:API-Reference[API-Reference] - 完整 API 说明
+* link:Search[Search] - 搜索功能示例
+* link:Decryption[Decryption] - 解密功能详情

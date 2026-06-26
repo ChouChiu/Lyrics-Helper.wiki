@@ -99,5 +99,5 @@ NOTE: 搜索示例需要网络连接。
 
 == 相关页面
 
-* <<API-Reference>> - 完整 API
-* <<Getting-Started>> - 快速上手
+* link:API-Reference[API-Reference] - 完整 API
+* link:Getting-Started[Getting-Started] - 快速上手

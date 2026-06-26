@@ -1,12 +1,13 @@
-= Decryption =
+= Decryption
 
 歌词解密功能用于处理 QRC（QQ 音乐）和 KRC（酷狗音乐）的加密歌词。
 
-== QRC 解密 ==
+== QRC 解密
 
 QRC 歌词使用 AES/ECB 模式加密。
 
-<syntaxhighlight lang="rust">
+[source,rust]
+----
 use lyrics_helper::decrypt_qrc;
 
 fn main() {
@@ -16,11 +17,12 @@ fn main() {
         Err(e) => println!("解密失败: {}", e),
     }
 }
-</syntaxhighlight>
+----
 
-解密后的内容是标准的 QRC 格式文本，可以继续用 <code>parse()</code> 解析：
+解密后的内容是标准的 QRC 格式文本，可以继续用 `parse()` 解析：
 
-<syntaxhighlight lang="rust">
+[source,rust]
+----
 use lyrics_helper::{decrypt_qrc, parse, LyricsRawTypes};
 
 fn main() {
@@ -29,13 +31,14 @@ fn main() {
     let data = parse(&decrypted, LyricsRawTypes::Qrc).unwrap();
     println!("{:#?}", data);
 }
-</syntaxhighlight>
+----
 
-== KRC 解密 ==
+== KRC 解密
 
 KRC 歌词使用 DES/ECB 加密 + zlib 压缩。
 
-<syntaxhighlight lang="rust">
+[source,rust]
+----
 use lyrics_helper::decrypt_krc;
 
 fn main() {
@@ -45,21 +48,28 @@ fn main() {
         Err(e) => println!("解密失败: {}", e),
     }
 }
-</syntaxhighlight>
+----
 
-== 技术细节 ==
+== 技术细节
 
-{| class="wikitable"
-! 格式 !! 加密算法 !! 压缩 !! 文件头
-|-
-| QRC | AES-128-ECB | 无 | 无特殊头
-|-
-| KRC | DES-ECB | zlib | 4 字节魔数 + 密钥
-|}
+[cols="1,1,1,2"]
+|===
+| 格式 | 加密算法 | 压缩 | 文件头
 
-解密实现在 <code>lyrics-crypto</code> crate 中，依赖 <code>flate2</code>（zlib）和 <code>base64</code>。
+| QRC
+| AES-128-ECB
+| 无
+| 无特殊头
 
-== 相关页面 ==
+| KRC
+| DES-ECB
+| zlib
+| 4 字节魔数 + 密钥
+|===
 
-* [[API-Reference]] - 解密 API 说明
-* [[Supported-Formats]] - 格式详情
+解密实现在 `lyrics-crypto` crate 中，依赖 `flate2`（zlib）和 `base64`。
+
+== 相关页面
+
+* <<API-Reference>> - 解密 API 说明
+* <<Supported-Formats>> - 格式详情

@@ -1,10 +1,11 @@
-= Examples =
+= Examples
 
-== 解析歌词 ==
+== 解析歌词
 
-=== 自动检测格式 ===
+=== 自动检测格式
 
-<syntaxhighlight lang="rust">
+[source,rust]
+----
 use lyrics_helper::parse_auto;
 
 fn main() {
@@ -19,11 +20,12 @@ fn main() {
         }
     }
 }
-</syntaxhighlight>
+----
 
-=== 指定格式解析 ===
+=== 指定格式解析
 
-<syntaxhighlight lang="rust">
+[source,rust]
+----
 use lyrics_helper::{parse, LyricsRawTypes};
 
 fn main() {
@@ -36,13 +38,14 @@ fn main() {
         }
     }
 }
-</syntaxhighlight>
+----
 
-== 格式转换 ==
+== 格式转换
 
-=== LRC 转 QRC ===
+=== LRC 转 QRC
 
-<syntaxhighlight lang="rust">
+[source,rust]
+----
 use lyrics_helper::{parse, generate_string, LyricsRawTypes, LyricsTypes};
 
 fn main() {
@@ -51,11 +54,12 @@ fn main() {
     let qrc = generate_string(&data, LyricsTypes::Qrc).unwrap();
     println!("{}", qrc);
 }
-</syntaxhighlight>
+----
 
-=== 批量转换 ===
+=== 批量转换
 
-<syntaxhighlight lang="rust">
+[source,rust]
+----
 use lyrics_helper::{parse_auto, generate_string, LyricsTypes};
 
 fn convert_to_all_formats(input: &str) {
@@ -77,11 +81,12 @@ fn convert_to_all_formats(input: &str) {
         }
     }
 }
-</syntaxhighlight>
+----
 
-== 歌词解密 ==
+== 歌词解密
 
-<syntaxhighlight lang="rust">
+[source,rust]
+----
 use lyrics_helper::{decrypt_qrc, decrypt_krc};
 
 fn main() {
@@ -94,13 +99,14 @@ fn main() {
     let krc_decrypted = decrypt_krc(&krc_bytes).unwrap();
     println!("{}", krc_decrypted);
 }
-</syntaxhighlight>
+----
 
-== CLI 示例 ==
+== CLI 示例
 
-项目提供了 <code>demo</code> 示例：
+项目提供了 `demo` 示例：
 
-<syntaxhighlight lang="bash">
+[source,bash]
+----
 # 查看所有解析器演示
 cargo run --example demo -- parsers-demo
 
@@ -112,10 +118,10 @@ cargo run --example demo -- generate lyrics-helper/tests/test_data/LrcDemo.txt l
 
 # 自动检测
 cargo run --example demo -- detect lyrics-helper/tests/test_data/LrcDemo.txt
-</syntaxhighlight>
+----
 
-== 相关页面 ==
+== 相关页面
 
-* [[API-Reference]] - 完整 API 说明
-* [[Search]] - 搜索功能示例
-* [[Decryption]] - 解密功能详情
+* <<API-Reference>> - 完整 API 说明
+* <<Search>> - 搜索功能示例
+* <<Decryption>> - 解密功能详情

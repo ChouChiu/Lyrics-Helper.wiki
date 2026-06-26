@@ -1,10 +1,10 @@
-= Architecture =
+= Architecture
 
-== Workspace 结构 ==
+== Workspace 结构
 
 项目采用 Cargo workspace，由 6 个 crate 组成：
 
-<syntaxhighlight>
+----
 Lyricify-Lyrics-Helper/
 ├── Cargo.toml                   # workspace 定义
 ├── lyrics-core/                 # 核心模型与 traits
@@ -17,53 +17,56 @@ Lyricify-Lyrics-Helper/
 ├── lyrics-crypto/               # QRC/KRC 解密 (AES/DES)
 ├── lyrics-search/               # 各平台搜索 (search feature)
 └── lyrics-helper/               # 门面 crate，re-export 全部
-</syntaxhighlight>
+----
 
-== Crate 依赖关系 ==
+== Crate 依赖关系
 
-<syntaxhighlight>
+----
 lyrics-core
   ├── lyrics-parsers
   ├── lyrics-generators
   ├── lyrics-crypto
   │     └── lyrics-search
   └─────────── lyrics-helper (facade)
-</syntaxhighlight>
+----
 
-<code>lyrics-search</code> 同时依赖 <code>lyrics-core</code> 和 <code>lyrics-crypto</code>。
+`lyrics-search` 同时依赖 `lyrics-core` 和 `lyrics-crypto`。
 
-== 设计模式 ==
+== 设计模式
 
-=== 门面模式 (Facade) ===
+=== 门面模式 (Facade)
 
-<code>lyrics-helper</code> 是唯一的用户入口，re-export 所有子 crate 的公共 API。用户只需：
+`lyrics-helper` 是唯一的用户入口，re-export 所有子 crate 的公共 API。用户只需：
 
-<syntaxhighlight lang="toml">
+[source,toml]
+----
 lyrics-helper = "0.1.1"
-</syntaxhighlight>
+----
 
-<syntaxhighlight lang="rust">
+[source,rust]
+----
 use lyrics_helper::*;
-</syntaxhighlight>
+----
 
-=== Trait 抽象 ===
+=== Trait 抽象
 
-核心 trait 定义在 <code>lyrics-core/src/traits/</code>：
+核心 trait 定义在 `lyrics-core/src/traits/`：
 
-* <code>LyricsParser</code> - 解析器 trait
-* <code>LyricsGenerator</code> - 生成器 trait
-* <code>LyricsDecrypter</code> - 解密器 trait
+* `LyricsParser` - 解析器 trait
+* `LyricsGenerator` - 生成器 trait
+* `LyricsDecrypter` - 解密器 trait
 
-=== Feature Gating ===
+=== Feature Gating
 
-<code>lyrics-search</code> 的依赖（reqwest, tokio, async-trait 等）通过 <code>search</code> feature 控制：
+`lyrics-search` 的依赖（reqwest, tokio, async-trait 等）通过 `search` feature 控制：
 
-<syntaxhighlight lang="toml">
+[source,toml]
+----
 # 离线模式
 lyrics-helper = { version = "0.1.1", default-features = false }
-</syntaxhighlight>
+----
 
-== 相关页面 ==
+== 相关页面
 
-* [[API-Reference]] - API 详情
-* [[Getting-Started]] - 快速上手
+* <<API-Reference>> - API 详情
+* <<Getting-Started>> - 快速上手

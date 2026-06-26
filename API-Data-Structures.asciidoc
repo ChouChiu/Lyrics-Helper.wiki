@@ -1,0 +1,191 @@
+= API Data Structures
+
+核心数据结构详解。
+
+== `LyricsData`
+
+歌词数据的顶层容器：
+
+[source,rust]
+----
+pub struct LyricsData {
+    pub file: Option<FileInfo>,           // 文件格式信息
+    pub lines: Option<Vec<LineInfo>>,     // 歌词行列表
+    pub writers: Option<Vec<String>>,     // 歌词作者列表
+    pub track_metadata: Option<TrackMetadata>,  // 歌曲元数据
+}
+----
+
+== `FileInfo`
+
+文件格式和同步类型信息：
+
+[source,rust]
+----
+pub struct FileInfo {
+    pub lyrics_type: LyricsTypes,              // 歌词格式类型
+    pub sync_types: SyncTypes,                 // 同步类型
+    pub additional_info: Option<AdditionalFileInfo>,  // 格式附加信息
+}
+----
+
+`AdditionalFileInfo` 是 tagged union，有三种变体：`General`（通用属性）、`Krc`（KRC 哈希）、`Spotify`（Spotify 元数据）。
+
+== `LineInfo`
+
+歌词行信息，**enum 类型**，有四种变体：
+
+[source,rust]
+----
+pub enum LineInfo {
+    // 简单行 -- 纯文本 + 可选时间戳
+    Line {
+        text: String,
+        start_time: Option<i32>,     // 毫秒
+        end_time: Option<i32>,       // 毫秒
+        alignment: LyricsAlignment,
+        sub_line: Option<Box<LineInfo>>,
+    },
+    // 音节行 -- 多个音节组成
+    Syllable {
+        syllables: Vec<SyllableInfo>,
+        alignment: LyricsAlignment,
+        sub_line: Option<Box<LineInfo>>,
+    },
+    // 完整行 -- 简单行 + 翻译 + 拼音
+    FullLine {
+        text: String,
+        start_time: Option<i32>,
+        end_time: Option<i32>,
+        alignment: LyricsAlignment,
+        sub_line: Option<Box<LineInfo>>,
+        translations: HashMap<String, String>,  // 键为语言代码，如 "zh"
+        pronunciation: Option<String>,
+    },
+    // 完整音节行 -- 音节行 + 翻译 + 拼音
+    FullSyllable {
+        syllables: Vec<SyllableInfo>,
+        alignment: LyricsAlignment,
+        sub_line: Option<Box<LineInfo>>,
+        translations: HashMap<String, String>,
+        pronunciation: Option<String>,
+    },
+}
+----
+
+=== 方法
+
+[cols="1,2"]
+|===
+| 方法 | 说明
+
+| `text_from_any() -> String`
+| 从任意变体获取文本（音节行从音节列表拼接）
+
+| `start_time() -> Option<i32>`
+| 开始时间（毫秒），音节行取第一个音节
+
+| `end_time() -> Option<i32>`
+| 结束时间（毫秒），音节行取最后一个音节
+
+| `duration() -> Option<i32>`
+| 持续时长（毫秒）
+
+| `is_syllable() -> bool`
+| 是否为音节行
+
+| `is_full() -> bool`
+| 是否包含翻译和拼音
+
+| `sub_line() -> Option<&LineInfo>`
+| 获取子行（背景和声）
+
+| `full_text() -> String`
+| 包含子行文本的完整显示字符串
+
+| `translations() -> Option<&HashMap<String, String>>`
+| 获取翻译映射
+
+| `chinese_translation() -> Option<&str>`
+| 获取中文翻译（键 "zh"）
+
+| `alignment() -> LyricsAlignment`
+| 获取对齐方式
+
+| `to_full_line(translations, pronunciation) -> Self`
+| 转换为 FullLine 变体
+|===
+
+=== 子行（背景和声）
+
+`sub_line` 字段支持嵌套的背景和声歌词。`full_text()` 方法自动将子行文本附加在括号中，若子行开始时间早于主行则前置显示。
+
+=== 翻译和拼音
+
+`FullLine` 和 `FullSyllable` 变体支持多语言翻译（`translations` HashMap）和拼音（`pronunciation`）。
+
+== `SyllableInfo`
+
+单个音节信息：
+
+[source,rust]
+----
+pub struct SyllableInfo {
+    pub text: String,        // 音节文本
+    pub start_time: i32,     // 开始时间（毫秒）
+    pub end_time: i32,       // 结束时间（毫秒）
+}
+----
+
+方法：`duration() -> i32` 返回持续时长。
+
+== `TrackMetadata`
+
+歌曲元数据：
+
+[source,rust]
+----
+pub struct TrackMetadata {
+    pub title: Option<String>,           // 歌曲标题
+    pub artist: Option<String>,          // 艺术家（逗号分隔）
+    pub album: Option<String>,           // 专辑名称
+    pub album_artist: Option<String>,    // 专辑艺术家
+    pub duration_ms: Option<i32>,        // 时长（毫秒）
+    pub isrc: Option<String>,            // ISRC 编码
+    pub language: Option<Vec<String>>,   // 歌词语言列表
+    pub artists: Option<Vec<String>>,    // 艺术家列表
+    pub album_artists: Option<Vec<String>>,  // 专辑艺术家列表
+    pub spotify_id: Option<String>,      // Spotify 曲目 ID
+}
+----
+
+=== 方法
+
+[cols="1,2"]
+|===
+| 方法 | 说明
+
+| `new() -> Self`
+| 创建空元数据
+
+| `ensure_artists()`
+| 从逗号分隔的 `artist` 拆分填充 `artists` 列表
+
+| `ensure_album_artists()`
+| 从逗号分隔的 `album_artist` 拆分填充 `album_artists` 列表
+
+| `set_artist_from_list(Vec<String>)`
+| 同时设置 `artist` 和 `artists`
+
+| `set_album_artist_from_list(Vec<String>)`
+| 同时设置 `album_artist` 和 `album_artists`
+
+| `spotify_uri() -> Option<String>`
+| 返回 Spotify URI（格式 `spotify:track:{id}`）
+|===
+
+== 相关页面
+
+* link:API-Reference[API-Reference] -- API 概览
+* link:API-Functions[API-Functions] -- 函数详解
+* link:API-Enums[API-Enums] -- 枚举类型

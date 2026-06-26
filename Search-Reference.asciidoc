@@ -1,0 +1,183 @@
+= Search Reference
+
+搜索模块的类型定义和高级函数。
+
+== `SearchResult`
+
+搜索结果结构体：
+
+[source,rust]
+----
+pub struct SearchResult {
+    pub searcher_type: Searchers,           // 来源平台
+    pub title: String,                      // 歌曲标题
+    pub artists: Vec<String>,               // 艺术家列表
+    pub album: String,                      // 专辑名称
+    pub album_artists: Option<Vec<String>>, // 专辑艺术家
+    pub duration_ms: Option<i32>,           // 时长（毫秒）
+    pub match_type: Option<MatchType>,      // 匹配度
+    pub id: String,                         // 平台歌曲 ID
+    pub numeric_id: Option<i64>,            // 数字 ID（部分平台）
+}
+----
+
+方法：
+
+[cols="1,2"]
+|===
+| 方法 | 说明
+
+| `artist() -> String`
+| 以逗号连接艺术家列表
+
+| `album_artist() -> Option<String>`
+| 以逗号连接专辑艺术家列表
+|===
+
+== `MatchType`
+
+匹配度枚举：
+
+[cols="1,1,3"]
+|===
+| 变体 | 值 | 说明
+
+| `Perfect`    | 100 | 完全匹配
+| `VeryHigh`   | 99  | 非常高匹配度
+| `High`       | 95  | 高匹配度
+| `PrettyHigh` | 90  | 较高匹配度
+| `Medium`     | 70  | 中等匹配度
+| `Low`        | 30  | 低匹配度
+| `VeryLow`    | 10  | 非常低匹配度
+| `NoMatch`    | -1  | 不匹配
+|===
+
+`MatchType` 实现了 `Ord`，可按匹配度排序。
+
+== `Searcher` Trait
+
+所有 searcher 实现的 trait：
+
+[source,rust]
+----
+#[async_trait]
+pub trait Searcher: Sync {
+    fn name(&self) -> &str;
+    fn display_name(&self) -> &str;
+    fn searcher_type(&self) -> Searchers;
+
+    // 必须实现：使用原始搜索字符串搜索
+    async fn search_for_results_str(&self, search_string: &str) -> Option<Vec<SearchResult>>;
+
+    // 可选覆盖：使用 TrackMetadata 搜索（默认构建 "{title} {artist} {album}" 查询）
+    async fn search_for_results(&self, track: &TrackMetadata) -> Option<Vec<SearchResult>>;
+}
+----
+
+== `Searchers` 枚举
+
+平台类型枚举：
+
+[source,rust]
+----
+pub enum Searchers {
+    QQMusic,
+    Netease,
+    Kugou,
+    Musixmatch,
+    SodaMusic,
+    AppleMusic,
+    Spotify,
+    LRCLIB,
+}
+----
+
+== 高级搜索函数
+
+=== `search_with_refinement`
+
+渐进式搜索：先尝试精确匹配，失败后逐步放宽条件。
+
+[source,rust]
+----
+pub async fn search_with_refinement(
+    searcher: &dyn Searcher,
+    track: &TrackMetadata,
+    full_search: bool,        // true: 收集所有匹配级别的结果
+) -> Vec<SearchResult>
+----
+
+[source,rust]
+----
+use lyrics_helper::searchers::netease::NeteaseSearcher;
+use lyrics_helper::searchers::search_with_refinement;
+use lyrics_helper::models::TrackMetadata;
+
+let mut track = TrackMetadata::new();
+track.title = Some("晴天".to_string());
+track.artist = Some("周杰伦".to_string());
+track.ensure_artists();
+
+let results = search_with_refinement(&NeteaseSearcher, &track, true).await;
+----
+
+=== `search_for_best_result_with_match`
+
+带最低匹配度阈值的搜索。
+
+[source,rust]
+----
+pub async fn search_for_best_result_with_match(
+    searcher: &dyn Searcher,
+    track: &TrackMetadata,
+    minimum_match: MatchType,
+) -> Option<SearchResult>
+----
+
+[source,rust]
+----
+use lyrics_helper::searchers::compare_helper::MatchType;
+use lyrics_helper::searchers::search_for_best_result_with_match;
+
+// 只接受 Medium 以上匹配度
+let result = search_for_best_result_with_match(
+    &NeteaseSearcher, &track, MatchType::Medium
+).await;
+----
+
+=== `compare_track`
+
+比较 TrackMetadata 与搜索结果的匹配度。
+
+[source,rust]
+----
+pub fn compare_track(
+    track: &TrackMetadata,
+    result_title: Option<&str>,
+    result_artists: &[String],
+    result_album: Option<&str>,
+    result_album_artists: &[String],
+    result_duration_ms: Option<i32>,
+) -> MatchType
+----
+
+=== 辅助函数
+
+[cols="1,3"]
+|===
+| 函数 | 说明
+
+| `build_search_string(track: &TrackMetadata) -> String`
+| 构建搜索查询字符串 "{title} {artist} {album}"
+
+| `build_refinement_queries(track: &TrackMetadata) -> Vec<String>`
+| 构建渐进式查询列表（从精确到宽泛）
+
+| `strip_feat(title: &str) -> String`
+| 移除标题中的 "(feat. xxx)" 部分
+|===
+
+== 相关页面
+
+* link:Search[Search] -- 搜索功能概览
+* link:API-Data-Structures[API-Data-Structures] -- TrackMetadata 详解

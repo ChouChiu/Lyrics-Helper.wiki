@@ -61,7 +61,6 @@ cargo add lyrics-helper --no-default-features
 [source,rust]
 ----
 use lyrics_helper::searchers::netease::NeteaseSearcher;
-use lyrics_helper::searchers::qq_music::QQMusicSearcher;
 use lyrics_helper::searchers::search_for_best_result;
 use lyrics_helper::searchers::searcher::Searcher;
 use lyrics_helper::models::TrackMetadata;
@@ -73,17 +72,13 @@ async fn main() {
     track.artist = Some("周杰伦".to_string());
     track.album = Some("叶惠美".to_string());
     track.duration_ms = Some(269000);
-    track.ensure_artists();  // 拆分 artist 到 artists 列表
+    track.ensure_artists();
 
-    // 搜索最佳匹配
     match search_for_best_result(&NeteaseSearcher, &track).await {
         Some(result) => {
             println!("标题: {}", result.title);
             println!("艺术家: {}", result.artist());
-            println!("专辑: {}", result.album);
-            println!("时长: {:?}ms", result.duration_ms);
             println!("匹配度: {:?}", result.match_type);
-            println!("ID: {}", result.id);
         }
         None => println!("未找到匹配"),
     }
@@ -94,16 +89,8 @@ async fn main() {
 
 [source,rust]
 ----
-use lyrics_helper::searchers::apple_music::AppleMusicSearcher;
-use lyrics_helper::searchers::kugou::KugouSearcher;
-use lyrics_helper::searchers::lrclib::LRCLIBSearcher;
-use lyrics_helper::searchers::musixmatch::MusixmatchSearcher;
-use lyrics_helper::searchers::netease::NeteaseSearcher;
-use lyrics_helper::searchers::qq_music::QQMusicSearcher;
-use lyrics_helper::searchers::search_for_best_result;
+use lyrics_helper::searchers::*;
 use lyrics_helper::searchers::searcher::Searcher;
-use lyrics_helper::searchers::soda_music::SodaMusicSearcher;
-use lyrics_helper::searchers::spotify::SpotifySearcher;
 use lyrics_helper::models::TrackMetadata;
 
 #[tokio::main]
@@ -111,88 +98,24 @@ async fn main() {
     let mut track = TrackMetadata::new();
     track.title = Some("Bang Bang".to_string());
     track.artist = Some("Jessie J, Ariana Grande, Nicki Minaj".to_string());
-    track.album = Some("Sweet Talker".to_string());
     track.duration_ms = Some(199000);
     track.ensure_artists();
 
-    // 需要 token 的 searcher
-    let spotify = SpotifySearcher::new(String::new());
-    let apple_music = AppleMusicSearcher::new(String::new());
+    let spotify = spotify::SpotifySearcher::new(String::new());
+    let apple = apple_music::AppleMusicSearcher::new(String::new());
 
-    // 所有平台
     let platforms: Vec<(&str, &dyn Searcher)> = vec![
-        ("网易云", &NeteaseSearcher),
-        ("QQ音乐", &QQMusicSearcher),
-        ("酷狗", &KugouSearcher),
-        ("Musixmatch", &MusixmatchSearcher),
-        ("汽水音乐", &SodaMusicSearcher),
-        ("Spotify", &spotify),
-        ("Apple Music", &apple_music),
-        ("LRCLIB", &LRCLIBSearcher),
+        ("网易云", &netease::NeteaseSearcher),
+        ("QQ音乐", &qq_music::QQMusicSearcher),
+        ("酷狗", &kugou::KugouSearcher),
+        ("LRCLIB", &lrclib::LRCLIBSearcher),
     ];
 
     for (name, searcher) in &platforms {
-        println!("--- {} ---", name);
         match search_for_best_result(*searcher, &track).await {
-            Some(best) => {
-                println!("  标题: {}", best.title);
-                println!("  艺术家: {}", best.artist());
-                println!("  匹配: {:?}", best.match_type);
-            }
-            None => println!("  未找到匹配"),
+            Some(best) => println!("{}: {} (匹配: {:?})", name, best.title, best.match_type),
+            None => println!("{}: 未找到", name),
         }
-        println!();
-    }
-}
-----
-
-=== 渐进式搜索
-
-`search_with_refinement()` 先尝试精确匹配，失败后逐步放宽条件：
-
-[source,rust]
-----
-use lyrics_helper::searchers::netease::NeteaseSearcher;
-use lyrics_helper::searchers::search_with_refinement;
-use lyrics_helper::models::TrackMetadata;
-
-#[tokio::main]
-async fn main() {
-    let mut track = TrackMetadata::new();
-    track.title = Some("晴天".to_string());
-    track.artist = Some("周杰伦".to_string());
-    track.ensure_artists();
-
-    // full_search=true: 收集所有匹配级别的结果
-    let results = search_with_refinement(&NeteaseSearcher, &track, true).await;
-    for r in &results {
-        println!("{} - {} (匹配: {:?})", r.title, r.artist(), r.match_type);
-    }
-}
-----
-
-=== 带最低匹配度的搜索
-
-[source,rust]
-----
-use lyrics_helper::searchers::netease::NeteaseSearcher;
-use lyrics_helper::searchers::compare_helper::MatchType;
-use lyrics_helper::searchers::search_for_best_result_with_match;
-use lyrics_helper::models::TrackMetadata;
-
-#[tokio::main]
-async fn main() {
-    let mut track = TrackMetadata::new();
-    track.title = Some("晴天".to_string());
-    track.artist = Some("周杰伦".to_string());
-    track.ensure_artists();
-
-    // 只接受 Medium 以上匹配度的结果
-    match search_for_best_result_with_match(
-        &NeteaseSearcher, &track, MatchType::Medium
-    ).await {
-        Some(result) => println!("找到: {} (匹配: {:?})", result.title, result.match_type),
-        None => println!("未找到足够匹配的结果"),
     }
 }
 ----
@@ -217,7 +140,6 @@ async fn main() {
     track.ensure_artists();
 
     if let Some(result) = search_for_best_result(&NeteaseSearcher, &track).await {
-        // 根据平台类型获取歌词
         match result.searcher_type {
             Searchers::Netease => {
                 let song_id: i64 = result.id.parse().unwrap_or(0);
@@ -231,77 +153,19 @@ async fn main() {
 }
 ----
 
-== 核心类型
-
-=== `SearchResult`
-
-搜索结果结构体：
-
-[source,rust]
-----
-pub struct SearchResult {
-    pub searcher_type: Searchers,           // 来源平台
-    pub title: String,                      // 歌曲标题
-    pub artists: Vec<String>,               // 艺术家列表
-    pub album: String,                      // 专辑名称
-    pub album_artists: Option<Vec<String>>, // 专辑艺术家
-    pub duration_ms: Option<i32>,           // 时长（毫秒）
-    pub match_type: Option<MatchType>,      // 匹配度
-    pub id: String,                         // 平台歌曲 ID
-    pub numeric_id: Option<i64>,            // 数字 ID（部分平台）
-}
-----
-
-=== `MatchType`
-
-匹配度枚举：
-
-[cols="1,1,3"]
-|===
-| 变体 | 值 | 说明
-
-| `Perfect`    | 100 | 完全匹配
-| `VeryHigh`   | 99  | 非常高匹配度
-| `High`       | 95  | 高匹配度
-| `PrettyHigh` | 90  | 较高匹配度
-| `Medium`     | 70  | 中等匹配度
-| `Low`        | 30  | 低匹配度
-| `VeryLow`    | 10  | 非常低匹配度
-| `NoMatch`    | -1  | 不匹配
-|===
-
-=== `Searcher` Trait
-
-所有 searcher 实现的 trait：
-
-[source,rust]
-----
-#[async_trait]
-pub trait Searcher: Sync {
-    fn name(&self) -> &str;
-    fn display_name(&self) -> &str;
-    fn searcher_type(&self) -> Searchers;
-
-    // 必须实现：使用原始搜索字符串搜索
-    async fn search_for_results_str(&self, search_string: &str) -> Option<Vec<SearchResult>>;
-
-    // 可选覆盖：使用 TrackMetadata 搜索（默认构建 "{title} {artist} {album}" 查询）
-    async fn search_for_results(&self, track: &TrackMetadata) -> Option<Vec<SearchResult>>;
-}
-----
-
 == 运行搜索示例
 
 [source,bash]
 ----
-# 搜索演示
 cargo run --example search_test
-
-# 搜索并获取歌词
 cargo run --example search_lyrics_test
 ----
 
-NOTE: 搜索示例需要网络连接。Spotify 和 Apple Music 需要有效的 access token。
+NOTE: 搜索示例需要网络连接。
+
+== 子页面
+
+* link:Search-Reference[Search-Reference] -- 搜索类型、匹配度、高级搜索函数
 
 == 相关页面
 

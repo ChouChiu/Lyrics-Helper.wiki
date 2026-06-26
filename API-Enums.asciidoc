@@ -1,0 +1,77 @@
+= API Enums
+
+枚举类型详解。
+
+== `LyricsRawTypes`
+
+输入格式枚举，用于 `parse()` 的第二个参数：
+
+[cols="1,3"]
+|===
+| 变体 | 说明
+
+| `Lrc` | 标准 LRC 格式
+| `Qrc` | QQ 音乐 QRC 格式
+| `QrcFull` | QRC 完整版（含额外元数据）
+| `Krc` | 酷狗 KRC 格式
+| `Yrc` | 网易云 YRC 格式
+| `YrcFull` | YRC 完整版（含额外元数据）
+| `Ttml` | Apple Music TTML 格式
+| `AppleJson` | Apple Music JSON 格式
+| `Spotify` | Spotify JSON 格式
+| `Musixmatch` | Musixmatch JSON 格式
+| `LyricifySyllable` | Lyricify 逐音节格式
+| `LyricifyLines` | Lyricify 逐行格式
+|===
+
+== `LyricsTypes`
+
+输出格式枚举，用于 `generate_string()` 的第二个参数：
+
+[cols="1,3"]
+|===
+| 变体 | 说明
+
+| `Lrc` | 标准 LRC 输出
+| `Qrc` | QQ 音乐格式输出
+| `Krc` | 酷狗格式输出
+| `Yrc` | 网易云逐字格式输出
+| `Ttml` | Apple Music TTML 输出
+| `Spotify` | Spotify 格式输出
+| `Musixmatch` | Musixmatch 格式输出
+| `LyricifySyllable` | Lyricify 逐音节输出
+| `LyricifyLines` | Lyricify 逐行输出
+|===
+
+== `SyncTypes`
+
+歌词同步类型：
+
+[cols="1,3"]
+|===
+| 变体 | 说明
+
+| `SyllableSynced` | 音节级同步（逐字/逐音节高亮）
+| `LineSynced` | 行级同步（逐行高亮）
+| `MixedSynced` | 混合同步（部分行有音节，部分仅有行时间戳）
+| `Unsynced` | 无同步（纯文本歌词）
+|===
+
+== `LyricsAlignment`
+
+歌词文本对齐方式：
+
+[cols="1,3"]
+|===
+| 变体 | 说明
+
+| `Unspecified` | 未指定（默认）
+| `Left` | 左对齐
+| `Right` | 右对齐
+|===
+
+== 相关页面
+
+* link:API-Reference[API-Reference] -- API 概览
+* link:API-Data-Structures[API-Data-Structures] -- 数据结构
+* link:Supported-Formats[Supported-Formats] -- 格式详情

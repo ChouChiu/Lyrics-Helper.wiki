@@ -2,295 +2,33 @@
 
 所有 API 通过 `lyrics-helper` 门面 crate 暴露，使用 `use lyrics_helper::*` 即可访问。
 
-== 解析
-
-=== `parse_auto`
-
-自动检测歌词格式并解析。
-
-[source,rust]
-----
-pub fn parse_auto(input: &str) -> Option<LyricsData>
-----
-
-* `input` -- 歌词文本内容
-* 返回 `Some(LyricsData)` 解析成功时，`None` 检测失败时
-
-=== `parse`
-
-指定格式解析歌词。
-
-[source,rust]
-----
-pub fn parse(input: &str, raw_type: LyricsRawTypes) -> Option<LyricsData>
-----
-
-* `input` -- 歌词文本内容
-* `raw_type` -- 歌词格式类型（`LyricsRawTypes` 枚举）
-* 返回 `Some(LyricsData)` 解析成功时，`None` 格式不匹配时
-
-== 生成
-
-=== `generate_string`
-
-将 `LyricsData` 生成为指定格式的字符串。
-
-[source,rust]
-----
-pub fn generate_string(data: &LyricsData, lyrics_type: LyricsTypes) -> Option<String>
-----
-
-* `data` -- 歌词数据引用
-* `lyrics_type` -- 目标输出格式（`LyricsTypes` 枚举）
-* 返回 `Some(String)` 生成成功时，`None` 不支持的格式时
-
-== 解密
-
-=== `decrypt_qrc`
-
-解密 QRC 加密歌词（AES/ECB）。
-
-[source,rust]
-----
-pub fn decrypt_qrc(encrypted: &str) -> Option<String>
-----
-
-* `encrypted` -- Base64 编码的加密 QRC 内容
-* 返回解密后的 QRC 格式文本
-
-=== `decrypt_krc`
-
-解密 KRC 加密歌词（DES/ECB + zlib 解压）。
-
-[source,rust]
-----
-pub fn decrypt_krc(encrypted: &str) -> Option<String>
-----
-
-* `encrypted` -- KRC 文件内容（Base64 编码）
-* 返回解密后的 KRC 格式文本
-
-== 核心数据结构
-
-=== `LyricsData`
-
-歌词数据的顶层容器：
-
-[source,rust]
-----
-pub struct LyricsData {
-    pub file: Option<FileInfo>,           // 文件格式信息
-    pub lines: Option<Vec<LineInfo>>,     // 歌词行列表
-    pub writers: Option<Vec<String>>,     // 歌词作者列表
-    pub track_metadata: Option<TrackMetadata>,  // 歌曲元数据
-}
-----
-
-=== `FileInfo`
-
-文件格式和同步类型信息：
-
-[source,rust]
-----
-pub struct FileInfo {
-    pub lyrics_type: LyricsTypes,              // 歌词格式类型
-    pub sync_types: SyncTypes,                 // 同步类型
-    pub additional_info: Option<AdditionalFileInfo>,  // 格式附加信息
-}
-----
-
-=== `LineInfo`
-
-歌词行信息，**enum 类型**，有四种变体：
-
-[source,rust]
-----
-pub enum LineInfo {
-    // 简单行 -- 纯文本 + 可选时间戳
-    Line {
-        text: String,
-        start_time: Option<i32>,     // 毫秒
-        end_time: Option<i32>,       // 毫秒
-        alignment: LyricsAlignment,
-        sub_line: Option<Box<LineInfo>>,
-    },
-    // 音节行 -- 多个音节组成
-    Syllable {
-        syllables: Vec<SyllableInfo>,
-        alignment: LyricsAlignment,
-        sub_line: Option<Box<LineInfo>>,
-    },
-    // 完整行 -- 简单行 + 翻译 + 拼音
-    FullLine {
-        text: String,
-        start_time: Option<i32>,
-        end_time: Option<i32>,
-        alignment: LyricsAlignment,
-        sub_line: Option<Box<LineInfo>>,
-        translations: HashMap<String, String>,  // 键为语言代码，如 "zh"
-        pronunciation: Option<String>,
-    },
-    // 完整音节行 -- 音节行 + 翻译 + 拼音
-    FullSyllable {
-        syllables: Vec<SyllableInfo>,
-        alignment: LyricsAlignment,
-        sub_line: Option<Box<LineInfo>>,
-        translations: HashMap<String, String>,
-        pronunciation: Option<String>,
-    },
-}
-----
-
-`LineInfo` 的常用方法：
-
-[cols="1,2"]
-|===
-| 方法 | 说明
-
-| `text_from_any() -> String`
-| 从任意变体获取文本（音节行从音节列表拼接）
-
-| `start_time() -> Option<i32>`
-| 开始时间（毫秒），音节行取第一个音节
-
-| `end_time() -> Option<i32>`
-| 结束时间（毫秒），音节行取最后一个音节
-
-| `duration() -> Option<i32>`
-| 持续时长（毫秒）
-
-| `is_syllable() -> bool`
-| 是否为音节行
-
-| `is_full() -> bool`
-| 是否包含翻译和拼音
-
-| `sub_line() -> Option<&LineInfo>`
-| 获取子行（背景和声）
-
-| `full_text() -> String`
-| 包含子行文本的完整显示字符串
-
-| `translations() -> Option<&HashMap<String, String>>`
-| 获取翻译映射
-
-| `chinese_translation() -> Option<&str>`
-| 获取中文翻译（键 "zh"）
-
-| `alignment() -> LyricsAlignment`
-| 获取对齐方式
-|===
-
-=== `SyllableInfo`
-
-单个音节信息：
-
-[source,rust]
-----
-pub struct SyllableInfo {
-    pub text: String,        // 音节文本
-    pub start_time: i32,     // 开始时间（毫秒）
-    pub end_time: i32,       // 结束时间（毫秒）
-}
-----
-
-常用方法：`duration() -> i32` 返回持续时长。
-
-=== `TrackMetadata`
-
-歌曲元数据：
-
-[source,rust]
-----
-pub struct TrackMetadata {
-    pub title: Option<String>,           // 歌曲标题
-    pub artist: Option<String>,          // 艺术家（逗号分隔）
-    pub album: Option<String>,           // 专辑名称
-    pub album_artist: Option<String>,    // 专辑艺术家
-    pub duration_ms: Option<i32>,        // 时长（毫秒）
-    pub isrc: Option<String>,            // ISRC 编码
-    pub language: Option<Vec<String>>,   // 歌词语言列表
-    pub artists: Option<Vec<String>>,    // 艺术家列表
-    pub album_artists: Option<Vec<String>>,  // 专辑艺术家列表
-    pub spotify_id: Option<String>,      // Spotify 曲目 ID
-}
-----
-
-常用方法：
-
-[cols="1,2"]
-|===
-| 方法 | 说明
-
-| `new() -> Self`
-| 创建空元数据
-
-| `ensure_artists()`
-| 从逗号分隔的 `artist` 拆分填充 `artists` 列表
-
-| `set_artist_from_list(Vec<String>)`
-| 同时设置 `artist` 和 `artists`
-
-| `spotify_uri() -> Option<String>`
-| 返回 Spotify URI
-|===
-
-== 枚举类型
-
-=== `LyricsRawTypes`
-
-输入格式枚举，用于 `parse()` 的第二个参数：
+== 顶层函数
 
 [cols="1,3"]
 |===
-| 变体 | 说明
+| 函数 | 说明
 
-| `Lrc` | 标准 LRC 格式
-| `Qrc` | QQ 音乐 QRC 格式
-| `QrcFull` | QRC 完整版（含额外元数据）
-| `Krc` | 酷狗 KRC 格式
-| `Yrc` | 网易云 YRC 格式
-| `YrcFull` | YRC 完整版（含额外元数据）
-| `Ttml` | Apple Music TTML 格式
-| `AppleJson` | Apple Music JSON 格式
-| `Spotify` | Spotify JSON 格式
-| `Musixmatch` | Musixmatch JSON 格式
-| `LyricifySyllable` | Lyricify 逐音节格式
-| `LyricifyLines` | Lyricify 逐行格式
+| `parse_auto(input: &str) -> Option<LyricsData>`
+| 自动检测格式并解析
+
+| `parse(input: &str, raw_type: LyricsRawTypes) -> Option<LyricsData>`
+| 指定格式解析
+
+| `generate_string(data: &LyricsData, lyrics_type: LyricsTypes) -> Option<String>`
+| 生成指定格式字符串
+
+| `decrypt_qrc(encrypted: &str) -> Option<String>`
+| 解密 QRC 加密歌词
+
+| `decrypt_krc(encrypted: &str) -> Option<String>`
+| 解密 KRC 加密歌词
 |===
 
-=== `LyricsTypes`
+== API 子页面
 
-输出格式枚举，用于 `generate_string()` 的第二个参数：
-
-[cols="1,3"]
-|===
-| 变体 | 说明
-
-| `Lrc` | 标准 LRC 输出
-| `Qrc` | QQ 音乐格式输出
-| `Krc` | 酷狗格式输出
-| `Yrc` | 网易云逐字格式输出
-| `Ttml` | Apple Music TTML 输出
-| `Spotify` | Spotify 格式输出
-| `Musixmatch` | Musixmatch 格式输出
-| `LyricifySyllable` | Lyricify 逐音节输出
-| `LyricifyLines` | Lyricify 逐行输出
-|===
-
-=== `SyncTypes`
-
-歌词同步类型：
-
-[cols="1,3"]
-|===
-| 变体 | 说明
-
-| `SyllableSynced` | 音节级同步（逐字/逐音节高亮）
-| `LineSynced` | 行级同步（逐行高亮）
-| `MixedSynced` | 混合同步（部分行有音节，部分仅有行时间戳）
-| `Unsynced` | 无同步（纯文本歌词）
-|===
+* link:API-Functions[API-Functions] -- 解析、生成、解密函数详解
+* link:API-Data-Structures[API-Data-Structures] -- 核心数据结构（LyricsData, LineInfo, SyllableInfo, TrackMetadata）
+* link:API-Enums[API-Enums] -- 枚举类型（LyricsRawTypes, LyricsTypes, SyncTypes）
 
 == 相关页面
 

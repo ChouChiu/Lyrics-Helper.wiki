@@ -1,0 +1,26 @@
+= Lyricify Lyrics Helper =
+
+== 入门 ==
+
+* link:Home[首页]
+* link:Getting-Started[快速开始]
+* link:Supported-Formats[支持格式]
+
+== API ==
+
+* link:API-Reference[API 概览]
+* link:API-Functions[解析/生成/解密]
+* link:API-Data-Structures[数据结构]
+* link:API-Enums[枚举类型]
+
+== 功能 ==
+
+* link:Search[搜索功能]
+* link:Search-Reference[搜索类型与高级函数]
+* link:Decryption[歌词解密]
+* link:Helpers[辅助工具]
+
+== 参考 ==
+
+* link:Examples[使用示例]
+* link:Architecture[项目架构]

@@ -1,0 +1,5 @@
+'''
+
+* link:Home[首页] | link:Getting-Started[快速开始] | link:API-Reference[API] | link:Examples[示例] | link:Search[搜索] | link:Decryption[解密]
+
+© {localdate} https://github.com/ChouChiu/Lyrics-Helper[Lyrics Helper] · Apache-2.0 License

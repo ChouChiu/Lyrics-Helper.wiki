@@ -48,7 +48,7 @@ pub enum LineInfo {
     },
     // 音节行 -- 多个音节组成
     Syllable {
-        syllables: Vec<SyllableInfo>,
+        syllables: Vec<SyllableItem>,
         alignment: LyricsAlignment,
         sub_line: Option<Box<LineInfo>>,
     },
@@ -64,7 +64,7 @@ pub enum LineInfo {
     },
     // 完整音节行 -- 音节行 + 翻译 + 拼音
     FullSyllable {
-        syllables: Vec<SyllableInfo>,
+        syllables: Vec<SyllableItem>,
         alignment: LyricsAlignment,
         sub_line: Option<Box<LineInfo>>,
         translations: HashMap<String, String>,
@@ -138,6 +138,96 @@ pub struct SyllableInfo {
 ----
 
 方法：`duration() -> i32` 返回持续时长。
+
+== `SyllableItem`
+
+音节行中的一项，对应上游 C# 的 `ISyllableInfo`：
+
+[source,rust]
+----
+pub enum SyllableItem {
+    // 普通音节
+    Syllable(SyllableInfo),
+    // 同一单词内合并后的音节
+    Full(FullSyllableInfo),
+}
+----
+
+[IMPORTANT]
+====
+0.2 起 `LineInfo::Syllable` / `FullSyllable` 的 `syllables` 字段由
+`Vec<SyllableInfo>` 变为 `Vec<SyllableItem>`。字段访问要改成同名方法：
+`syl.text` -> `syl.text()`，`syl.start_time` -> `syl.start_time()`。
+====
+
+=== 方法
+
+[cols="1,2"]
+|===
+| 方法 | 说明
+
+| `text() -> String`
+| 音节文本，合并音节返回各子音节拼接的结果
+
+| `start_time() -> i32` / `end_time() -> i32`
+| 起止时间（毫秒），合并音节取首/末子音节
+
+| `duration() -> i32`
+| 持续时长（毫秒）
+
+| `is_full() -> bool`
+| 是否为合并音节
+
+| `parts() -> &[SyllableInfo]`
+| 取扁平的普通音节切片：普通音节返回自身，合并音节返回全部子音节（不分配）
+
+| `as_syllable() / as_syllable_mut() -> Option<&SyllableInfo>`
+| 取普通音节，合并音节返回 `None`
+
+| `as_full() / as_full_mut() -> Option<&FullSyllableInfo>`
+| 取合并音节，普通音节返回 `None`
+|===
+
+== `FullSyllableInfo`
+
+同一单词内被合并的音节，保留各子音节各自的时间信息：
+
+[source,rust]
+----
+pub struct FullSyllableInfo {
+    pub sub_items: Vec<SyllableInfo>,
+    // 聚合文本与首尾时间由子项推导并缓存
+}
+----
+
+聚合属性 `text()`、`start_time()`、`end_time()`、`duration()` 由 `sub_items`
+推导并带缓存。
+
+[WARNING]
+====
+通过 `sub_items_mut()` 就地修改子音节后，必须调用 `refresh_properties()`
+让缓存失效，否则 `text()` 等会返回修改前的结果。用 `set_sub_items()` 或
+`extend_sub_items()` 修改则会自动刷新。
+====
+
+=== 模块级辅助函数
+
+[cols="1,2"]
+|===
+| 函数 | 说明
+
+| `to_syllable_items(syllables) -> Vec<SyllableItem>`
+| 把 `SyllableInfo` 序列包装为音节项列表
+
+| `flatten_syllable_items(&[SyllableItem]) -> Vec<SyllableInfo>`
+| 展开为扁平的普通音节列表（合并音节展开为其子音节）
+
+| `get_text_from_syllable_items(&[SyllableItem]) -> String`
+| 拼接为完整文本
+
+| `add_offset_to_syllable_items(&mut [SyllableItem], offset)`
+| 为每个音节（含子音节）应用时间偏移
+|===
 
 == `TrackMetadata`
 

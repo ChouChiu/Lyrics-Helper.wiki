@@ -9,7 +9,7 @@ Lyricify-Lyrics-Helper/
 ├── Cargo.toml                   # workspace 定义
 ├── lyrics-core/                 # 核心模型与 traits
 │   └── src/
-│       ├── models/              # 数据模型 (LyricsData, LineInfo, SyllableInfo, ...)
+│       ├── models/              # 数据模型 (LyricsData, LineInfo, SyllableItem, ...)
 │       ├── traits/              # trait 定义 (LyricsParser, LyricsGenerator, LyricsDecrypter)
 │       └── helpers/             # 辅助工具 (chinese, string, math, offset, type detection)
 ├── lyrics-parsers/              # 各格式解析器实现
@@ -100,7 +100,7 @@ LyricsData (顶层容器)
 │   │   ├── text, start_time, end_time
 │   │   └── sub_line (子行/背景和声)
 │   ├── Syllable (音节行)
-│   │   ├── syllables: Vec<SyllableInfo>
+│   │   ├── syllables: Vec<SyllableItem>
 │   │   └── sub_line
 │   ├── FullLine (完整行: 文本 + 翻译 + 拼音)
 │   └── FullSyllable (完整音节行: 音节 + 翻译 + 拼音)

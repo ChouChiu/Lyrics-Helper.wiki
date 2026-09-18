@@ -62,7 +62,7 @@ fn main() {
 === API
 * link:API-Reference[API 概览] -- 顶层函数总览
 * link:API-Functions[解析/生成/解密] -- 函数详解
-* link:API-Data-Structures[数据结构] -- LyricsData, LineInfo, SyllableInfo, TrackMetadata
+* link:API-Data-Structures[数据结构] -- LyricsData, LineInfo, SyllableItem, TrackMetadata
 * link:API-Enums[枚举类型] -- LyricsRawTypes, LyricsTypes, SyncTypes
 
 === 功能

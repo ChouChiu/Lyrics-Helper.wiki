@@ -27,7 +27,7 @@
 == API 子页面
 
 * link:API-Functions[API-Functions] -- 解析、生成、解密函数详解
-* link:API-Data-Structures[API-Data-Structures] -- 核心数据结构（LyricsData, LineInfo, SyllableInfo, TrackMetadata）
+* link:API-Data-Structures[API-Data-Structures] -- 核心数据结构（LyricsData, LineInfo, SyllableItem, TrackMetadata）
 * link:API-Enums[API-Enums] -- 枚举类型（LyricsRawTypes, LyricsTypes, SyncTypes）
 
 == 相关页面

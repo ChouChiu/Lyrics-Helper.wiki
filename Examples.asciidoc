@@ -64,7 +64,12 @@ fn main() {
                 LineInfo::Syllable { syllables, .. }
                 | LineInfo::FullSyllable { syllables, .. } => {
                     for syl in syllables {
-                        println!("  [{},{}] {}", syl.start_time, syl.end_time, syl.text);
+                        println!(
+                            "  [{},{}] {}",
+                            syl.start_time(),
+                            syl.end_time(),
+                            syl.text()
+                        );
                     }
                 }
                 LineInfo::Line { text, .. }

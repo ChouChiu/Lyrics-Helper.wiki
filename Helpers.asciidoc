@@ -13,7 +13,19 @@
 pub fn get_lyrics_types(input: &str) -> LyricsRawTypes
 ----
 
-自动检测输入文本的歌词格式。检测顺序：Spotify JSON -> Musixmatch JSON -> TTML XML -> Lyricify Syllable -> Lyricify Lines -> YRC -> KRC -> QRC -> LRC。
+自动检测输入文本的歌词格式。
+
+检测顺序：先按结构化信封判定 —— 用 `serde_json` 解析 JSON，依次尝试
+Spotify、Apple Music、Musixmatch、网易云完整 YRC；再用 `quick-xml` 扫描 XML，
+区分 TTML 与 QRC XML 信封。都不匹配才回落到逐行的正则/特征判定：
+`[type:LyricifyLines]` 标记 -> KRC -> YRC -> Lyricify Syllable -> QRC ->
+Lyricify Lines -> LRC，仍无匹配则返回 `Unknown`。
+
+[NOTE]
+====
+0.2 起，结构化格式改为真正解析 JSON/XML 结构来判定，不再用
+`contains("...")` 嗅探关键字，避免歌词正文里出现同名字符串时被误判。
+====
 
 [source,rust]
 ----
@@ -24,39 +36,70 @@ let detected = get_lyrics_types(&content);
 println!("检测到格式: {:?}", detected);
 ----
 
-=== 辅助检测函数
+=== 单一格式判定
+
+每种格式都有对应的谓词函数，签名均为 `fn(input: &str) -> bool`：
 
 [cols="1,3"]
 |===
 | 函数 | 说明
 
-| `has_lyricify_syllable_pattern(input: &str) -> bool`
-| 检查是否为 Lyricify Syllable 格式（前 5 行含 `](` 模式）
+| `is_lrc`
+| 标准 LRC 逐行歌词
 
-| `is_lyricify_lines_pattern(input: &str) -> bool`
-| 检查是否为 Lyricify Lines 格式（正则匹配 `^\[\d+,\d+\]`）
+| `is_lyricify_syllable`
+| Lyricify Syllable 逐字歌词
 
-| `is_lrc(input: &str) -> bool`
-| 检查是否为 LRC 格式（含 `[`、`]`、`:`，无 KRC/YRC 特征）
+| `is_lyricify_lines`
+| Lyricify Lines 逐行歌词
 
-| `is_krc(input: &str) -> bool`
-| 检查是否为 KRC 格式（含 `\r\n` 和 `[`）
+| `is_qrc` / `is_qrc_full`
+| QRC 逐字歌词正文 / QRC XML 信封
 
-| `is_yrc(input: &str) -> bool`
-| 检查是否为 YRC 格式（JSON，含 `"c"` 字段和 `\u200b`）
+| `is_krc`
+| KRC 逐字歌词
 
-| `is_qrc(input: &str) -> bool`
-| 检查是否为 QRC 格式（含 `(`、`)` 和 `,`，非 YRC/Lyricify）
+| `is_yrc` / `is_yrc_full`
+| YRC 逐字歌词正文 / 网易云完整 YRC JSON
 
-| `is_ttml(input: &str) -> bool`
-| 检查是否为 TTML 格式（含 `<tt` 或 `<?xml` 和 `<p`）
+| `is_ttml`
+| TTML 逐字歌词
 
-| `is_spotify(input: &str) -> bool`
-| 检查是否为 Spotify JSON 格式（含 `"lyrics"` 和 `"lines"`）
+| `is_apple_json`
+| Apple Music API 返回的 JSON
 
-| `is_musixmatch(input: &str) -> bool`
-| 检查是否为 Musixmatch JSON 格式（含 `"subtitle"` 或 `"macro_calls"`）
+| `is_spotify`
+| Spotify 歌词 JSON
+
+| `is_musixmatch`
+| Musixmatch 歌词 JSON
 |===
+
+=== 类型名与歌词类型
+
+[cols="1,3"]
+|===
+| 函数 | 说明
+
+| `try_parse_raw_type(name: &str) -> Option<LyricsRawTypes>`
+| 按显示名解析原始类型，例如 `"qrc (xml)"` -> `QrcFull`
+
+| `get_raw_type_display_name(name: &str) -> String`
+| 取原始类型的显示名，无法识别时返回去空白的原串
+
+| `is_lyrics_type(lyrics: &str, t: LyricsTypes) -> bool`
+| 检测结果对应的歌词类型是否为 `t`
+
+| `is_lyrics_type_any(lyrics: &str, types: &[LyricsTypes]) -> bool`
+| 检测结果是否落在 `types` 之中
+|===
+
+[IMPORTANT]
+====
+`QrcFull`、`YrcFull`、`AppleJson` 是外层信封，与上游一致，
+`parse_lyrics` 对它们返回 `None`，调用方需先取出内嵌的歌词字符串。
+仓库内的各平台 Provider 已完成这一步。
+====
 
 == 时间偏移 (`offset_helper`)
 
@@ -98,47 +141,91 @@ pub fn add_offset_to_syllables(syllables: &mut [SyllableInfo], offset: i32)
 
 == 中文处理 (`chinese_helper`)
 
-处理中文歌词的工具函数。
+基于 OpenCC 的繁简转换。
 
-=== `has_chinese_chars`
-
-[source,rust]
-----
-pub fn has_chinese_chars(s: &str) -> bool
-----
-
-检查字符串是否包含中文字符（Unicode 范围 `\u{4E00}`-`\u{9FFF}`、`\u{3400}`-`\u{4DBF}` 等）。
-
-=== `count_chinese_chars`
+=== `to_simplified` / `to_traditional`
 
 [source,rust]
 ----
-pub fn count_chinese_chars(s: &str) -> usize
+pub fn to_simplified(text: &str) -> String
+pub fn to_traditional(text: &str) -> String
 ----
 
-统计字符串中的中文字符数量。
+繁体转简体 / 简体转繁体。转换器按需初始化并全局复用。
+
+=== `to_simplified_forced`
+
+[source,rust]
+----
+pub fn to_simplified_forced(text: &str) -> String
+----
+
+强制转简体：转换后替换 OpenCC 未覆盖的「藉/咀/昇/髒」四字，再转换一次。
+对应上游 C# 的 `ChineseHelper.ToSC(text, force: true)`，用于信息行与曲名匹配。
+
+NOTE: 判断文本是否含中文的 `has_chinese` 位于 `string_helper`，不在本模块。
 
 == 字符串处理 (`string_helper`)
 
-字符串操作工具。
+=== `format_time_ms_to_timestamp_string`
+
+[source,rust]
+----
+pub fn format_time_ms_to_timestamp_string(time_ms: f32) -> String
+----
+
+把毫秒格式化为 `mm:ss.SSS`。负值按 0 处理。
 
 === `remove_front_back_brackets`
 
 [source,rust]
 ----
-pub fn remove_front_back_brackets(input: &str) -> String
+pub fn remove_front_back_brackets(s: &str) -> String
 ----
 
-移除字符串首尾的括号（`()`、`[]`、`{}`），用于处理子行文本。
+移除首尾成对的半角 `()` 或全角 `（）`（不处理 `[]`、`{}`），用于处理背景和声文本。
 
-=== `is_only_punctuation_or_symbols`
+=== `has_chinese` / `is_chinese_or_japanese_character`
 
 [source,rust]
 ----
-pub fn is_only_punctuation_or_symbols(s: &str) -> bool
+pub fn has_chinese(s: &str) -> bool
+pub fn is_chinese_or_japanese_character(character: char) -> bool
 ----
 
-检查字符串是否仅包含标点符号或特殊符号（无实际歌词内容）。
+`has_chinese` 只覆盖 CJK 统一表意文字区（`\u{4E00}`-`\u{9FFF}`），对应上游
+`StringHelper.HasChinese`；`is_chinese_or_japanese_character` 的范围更宽，
+另含扩展 A 与平假名、片假名及其扩展，供音节合并判断单词边界使用。两者范围不同，不要互换。
+
+=== `collapse_whitespace` / `remove_duo_spaces`
+
+[source,rust]
+----
+pub fn collapse_whitespace(s: &str) -> String
+pub fn remove_duo_spaces(s: &str) -> String
+----
+
+`collapse_whitespace` 把任意连续空白折叠为单个空格并去除首尾空白；
+`remove_duo_spaces` 只压缩连续的半角空格，且不做 trim。
+
+=== `compute_text_same` / `lcs_length`
+
+[source,rust]
+----
+pub fn compute_text_same(text_x: &str, text_y: &str, is_case_sensitive: bool) -> f64
+pub fn lcs_length(x: &str, y: &str) -> usize
+----
+
+基于最长公共子序列计算两段文本的相似度（0.0~100.0），搜索结果匹配时使用。
+
+=== `is_number`
+
+[source,rust]
+----
+pub fn is_number(s: &str) -> bool
+----
+
+判断字符串是否非空且全部由 ASCII 数字组成。
 
 == 数学工具 (`math_helper`)
 
@@ -162,9 +249,44 @@ pub fn max_opt(a: Option<i32>, b: Option<i32>) -> Option<i32>
 
 == 优化工具 (`optimization`)
 
-歌词数据优化和清理工具。
+与上游 `Helpers/Optimization` 一一对应的歌词优化函数。除下表的整篇入口外，
+多数模块另有处理单行的 `*_line` 版本。
 
-详见 `lyrics-core/src/helpers/optimization/` 目录。
+[cols="1,2,2"]
+|===
+| 模块 | 主要入口 | 作用
+
+| `syllable_word_merger`
+| `merge(line)`
+| 把同一单词内的连续音节合并为 `SyllableItem::Full`，保留各子音节时间
+
+| `apple_music`
+| `prepare_lyrics(lines)` / `capitalization_normalization(lines)`
+| 音节边界裁剪、音节拆分、同词合并、冗余翻译清理；整篇大小写规范化
+
+| `info_lines`
+| `check_info_lines(lines, track_info)` / `heading_info_lines_count` / `ending_info_lines_count` / `is_info_line`
+| 署名行、版权声明、腾讯翻译权声明识别，以及开头/结尾连续信息行计数
+
+| `musixmatch`
+| `standardize_musixmatch_lyrics(lines)`
+| 把独立的空白片段并入前一片段后走共享的合并逻辑
+
+| `sync_downgrade`
+| `downgrade_to_line_synced(lines)`
+| 逐字歌词降级为逐行，递归处理子行
+
+| `yrc`
+| `standardize_yrc_lyrics(lines)`
+| 移除末尾空格与空音节，把独立空格与标点并入前一音节
+
+| `explicit`
+| `clean(str, strong)` / `fix_explicit(str)`
+| 强弱两级脏词屏蔽，以及把已屏蔽的星号形式还原为原词
+|===
+
+`info_lines` 与 `sync_downgrade` 另有直接接收 `LyricsData` 的
+`*_for_lyrics` 版本。
 
 == 使用场景
 
@@ -179,19 +301,25 @@ pub fn max_opt(a: Option<i32>, b: Option<i32>) -> Option<i32>
 | `offset_helper::add_offset()`
 
 | 检测歌词是否包含中文
-| `chinese_helper::has_chinese_chars()`
+| `string_helper::has_chinese()`
 
-| 统计中文字符数（用于匹配）
-| `chinese_helper::count_chinese_chars()`
+| 繁简统一后再比较曲名
+| `chinese_helper::to_simplified_forced()`
 
-| 清理子行文本的括号
+| 清理背景和声文本的括号
 | `string_helper::remove_front_back_brackets()`
 
-| 判断歌词行是否为纯符号
-| `string_helper::is_only_punctuation_or_symbols()`
+| 判断搜索结果与目标曲目的相似度
+| `string_helper::compute_text_same()`
 
 | 计算包含子行的时间范围
 | `math_helper::min_opt()` / `max_opt()`
+
+| 逐字歌词转逐行
+| `optimization::sync_downgrade::downgrade_to_line_synced()`
+
+| 去掉开头的制作人员信息行
+| `optimization::info_lines::heading_info_lines_count()`
 |===
 
 == 相关页面

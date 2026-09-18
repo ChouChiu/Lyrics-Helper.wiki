@@ -56,24 +56,27 @@ pub struct SearchResult {
 
 == `Searcher` Trait
 
-所有 searcher 实现的 trait。错误契约：`Ok(vec![])` 表示搜索请求成功但没有匹配结果，
+所有 searcher 实现的 trait（`#[async_trait] pub trait Searcher: Sync`）。
+错误契约：`Ok(vec![])` 表示搜索请求成功但没有匹配结果，
 `Err(_)` 表示请求失败（网络不通、被限流、命中 captcha、平台返回业务错误码等）。
+
+必须实现的方法（以下为 `lyrics-search/src/searchers/searcher.rs` 的原文摘录）：
 
 [source,rust]
 ----
-#[async_trait]
-pub trait Searcher: Sync {
-    fn name(&self) -> &str;
-    fn display_name(&self) -> &str;
-    fn searcher_type(&self) -> Searchers;
+fn name(&self) -> &str;                // 内部标识名
+fn display_name(&self) -> &str;        // 显示名
+fn searcher_type(&self) -> Searchers;  // 平台类型
 
-    // 必须实现：使用原始搜索字符串搜索
-    async fn search_for_results_str(&self, search_string: &str) -> Result<Vec<SearchResult>, SearchError>;
-
-    // 可选覆盖：使用 TrackMetadata 搜索（默认构建 "{title} {artist} {album}" 查询）
-    async fn search_for_results(&self, track: &TrackMetadata) -> Result<Vec<SearchResult>, SearchError>;
-}
+async fn search_for_results_str(
+    &self,
+    search_string: &str,
+) -> Result<Vec<SearchResult>, SearchError>;
 ----
+
+另有带默认实现的 `async fn search_for_results(&self, track: &TrackMetadata) -> Result<Vec<SearchResult>, SearchError>`：
+默认实现按 `"{title} {artist} {album}"` 拼接查询串（`" - "` 与 `", "` 会被替换为空格），
+再转调 `search_for_results_str`，因此自定义 searcher 通常只需实现 `search_for_results_str`。
 
 == `SearchError`
 
@@ -110,7 +113,13 @@ pub trait Searcher: Sync {
 ----
 use lyrics_helper::searchers::netease::NeteaseSearcher;
 use lyrics_helper::searchers::search_for_best_result;
+use lyrics_helper::models::TrackMetadata;
 use lyrics_helper::SearchError;
+
+let mut track = TrackMetadata::new();
+track.title = Some("晴天".to_string());
+track.artist = Some("周杰伦".to_string());
+track.ensure_artists();
 
 match search_for_best_result(&NeteaseSearcher, &track).await {
     Ok(Some(best)) => println!("{}", best.title),
@@ -204,13 +213,20 @@ pub async fn search_for_best_result_with_match(
 use lyrics_helper::searchers::compare_helper::MatchType;
 use lyrics_helper::searchers::netease::NeteaseSearcher;
 use lyrics_helper::searchers::search_for_best_result_with_match;
+use lyrics_helper::models::TrackMetadata;
+use lyrics_helper::SearchError;
+
+let mut track = TrackMetadata::new();
+track.title = Some("晴天".to_string());
+track.artist = Some("周杰伦".to_string());
+track.ensure_artists();
 
 // 只接受 Medium 以上匹配度
-let result = search_for_best_result_with_match(
-    &NeteaseSearcher, &track, MatchType::Medium
-)
-.await
-.expect("搜索失败");
+match search_for_best_result_with_match(&NeteaseSearcher, &track, MatchType::Medium).await {
+    Ok(Some(best)) => println!("最佳匹配: {} ({:?})", best.title, best.match_type),
+    Ok(None) => println!("搜索成功但没有达到 Medium 的结果"),
+    Err(error) => println!("搜索失败: {error}"),
+}
 ----
 
 === `compare_track`

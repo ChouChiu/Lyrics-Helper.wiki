@@ -89,29 +89,48 @@ match search_for_best_result(&NeteaseSearcher, &track).await {
 
 === 受影响的接口
 
-trait 与驱动函数：
+`Searcher` trait 的方法（`lyrics-search/src/searchers/searcher.rs`）：
 
 [source,rust]
 ----
-async fn search_for_results_str(&self, search_string: &str) -> Result<Vec<SearchResult>, SearchError>;
-async fn search_for_results(&self, track: &TrackMetadata) -> Result<Vec<SearchResult>, SearchError>;
+async fn search_for_results_str(
+    &self,
+    search_string: &str,
+) -> Result<Vec<SearchResult>, SearchError>;
 
+// search_for_results 在 trait 中有默认实现：用 title / artist / album 拼出搜索串
+async fn search_for_results(
+    &self,
+    track: &TrackMetadata,
+) -> Result<Vec<SearchResult>, SearchError>
+----
+
+`searchers` 模块的三个驱动函数（`lyrics-search/src/searchers/mod.rs`）：
+
+[source,rust]
+----
 pub async fn search_with_refinement(
     searcher: &dyn Searcher,
     track: &TrackMetadata,
     full_search: bool,
-) -> Result<Vec<SearchResult>, SearchError>;
+) -> Result<Vec<SearchResult>, SearchError>
+----
 
+[source,rust]
+----
 pub async fn search_for_best_result(
     searcher: &dyn Searcher,
     track: &TrackMetadata,
-) -> Result<Option<SearchResult>, SearchError>;
+) -> Result<Option<SearchResult>, SearchError>
+----
 
+[source,rust]
+----
 pub async fn search_for_best_result_with_match(
     searcher: &dyn Searcher,
     track: &TrackMetadata,
     minimum_match: MatchType,
-) -> Result<Option<SearchResult>, SearchError>;
+) -> Result<Option<SearchResult>, SearchError>
 ----
 
 三个驱动函数的两段式与渐进式策略、结果排序、匹配度阈值判定都与 0.2 一致，
@@ -167,13 +186,45 @@ match api::set_options(options).await {
 `post_form_raw_with_headers`）差别只有 method × body 类型 × 解码方式，
 现在统一为 3 个发送函数 + 2 个终结方法：
 
+三个发送函数只负责把请求发出去并拿回原始响应：
+
 [source,rust]
 ----
-pub async fn send(method: Method, url: &str, headers: &[(&str, &str)]) -> Result<Response, SearchError>;
-pub async fn send_json(url: &str, body: &impl Serialize, headers: &[(&str, &str)]) -> Result<Response, SearchError>;
-pub async fn send_form(url: &str, form: &[(&str, &str)], headers: &[(&str, &str)]) -> Result<Response, SearchError>;
-pub async fn json<T: DeserializeOwned>(response: Response) -> Result<T, SearchError>;
-pub async fn text(response: Response) -> Result<String, SearchError>;
+pub async fn send(
+    method: Method,
+    url: &str,
+    headers: &[(&str, &str)],
+) -> Result<Response, SearchError>
+----
+
+[source,rust]
+----
+pub async fn send_json(
+    url: &str,
+    body: &impl Serialize,
+    headers: &[(&str, &str)],
+) -> Result<Response, SearchError>
+----
+
+[source,rust]
+----
+pub async fn send_form(
+    url: &str,
+    form: &[(&str, &str)],
+    headers: &[(&str, &str)],
+) -> Result<Response, SearchError>
+----
+
+两个终结方法负责解码响应体：
+
+[source,rust]
+----
+pub async fn json<T: DeserializeOwned>(response: Response) -> Result<T, SearchError>
+----
+
+[source,rust]
+----
+pub async fn text(response: Response) -> Result<String, SearchError>
 ----
 
 非 2xx 状态码由 `json` / `text` 统一返回 `SearchError::Status`，不再依赖

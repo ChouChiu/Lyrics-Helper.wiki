@@ -50,24 +50,41 @@ let end = syllables[0].end_time();
 
 [source,rust]
 ----
-use lyrics_helper::{flatten_syllable_items, to_syllable_items};
+use lyrics_helper::{flatten_syllable_items, to_syllable_items, SyllableInfo};
+
+// 逐字来源（QRC / KRC / YRC / TTML / Apple Music / Spotify 等）解析出的音节项列表
+let syllables = to_syllable_items(vec![
+    SyllableInfo::new("Hel".to_string(), 0, 500),
+    SyllableInfo::new("lo".to_string(), 500, 1000),
+]);
 
 // Vec<SyllableItem> -> Vec<SyllableInfo>，合并音节展开为其子音节
 let flat = flatten_syllable_items(&syllables);
+assert_eq!(flat.len(), 2);
 
 // 反向包装
 let items = to_syllable_items(flat);
+assert_eq!(items.len(), 2);
 ----
 
 单个音节项可以用 `parts()` 拿到不分配的 `&[SyllableInfo]`：
 
 [source,rust]
 ----
+use lyrics_helper::{get_text_from_syllable_items, to_syllable_items, SyllableInfo};
+
+let syllables = to_syllable_items(vec![
+    SyllableInfo::new("Hel".to_string(), 0, 500),
+    SyllableInfo::new("lo".to_string(), 500, 1000),
+]);
+
 for item in &syllables {
     for part in item.parts() {
         println!("[{},{}] {}", part.start_time, part.end_time, part.text);
     }
 }
+
+assert_eq!(get_text_from_syllable_items(&syllables), "Hello");
 ----
 
 === 构造音节行
@@ -88,10 +105,22 @@ let line = LineInfo::new_syllable(to_syllable_items(syllables));
 
 [source,rust]
 ----
+use lyrics_helper::{FullSyllableInfo, SyllableInfo, SyllableItem};
+
+// 同一单词内被合并的音节
+let mut item = SyllableItem::from(FullSyllableInfo::new(vec![
+    SyllableInfo::new("Hel".to_string(), 0, 500),
+    SyllableInfo::new("lo".to_string(), 500, 1000),
+]));
+assert_eq!(item.text(), "Hello");
+
 if let Some(full) = item.as_full_mut() {
     full.sub_items_mut()[0].text = "新文本".to_string();
     full.refresh_properties();
 }
+
+// 刷新后缓存失效，聚合文本才会跟着变
+assert_eq!(item.text(), "新文本lo");
 ----
 
 用 `set_sub_items()` 或 `extend_sub_items()` 修改则会自动刷新。

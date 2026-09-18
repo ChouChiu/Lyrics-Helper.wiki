@@ -38,7 +38,9 @@ fn main() {
 }
 ----
 
-自动检测支持的格式：LRC、QRC、KRC、YRC、TTML、Spotify JSON、Musixmatch JSON、Lyricify Syllable、Lyricify Lines。
+自动检测支持的格式：LRC、QRC、KRC、YRC、TTML、Spotify JSON、Musixmatch JSON、Apple Music JSON、Lyricify Syllable、Lyricify Lines。
+
+其中 Apple Music JSON（`LyricsRawTypes::AppleJson`）与 QRC/YRC 的完整信封（`QrcFull`/`YrcFull`）只能被 `get_lyrics_types()` 识别，`parse_auto()` 对它们返回 `None`；需要先从信封中取出歌词文本，再交给 `parse()` 解析。
 
 === 指定格式解析
 
@@ -76,18 +78,23 @@ fn main() {
 use lyrics_helper::{parse, generate_string, LyricsRawTypes, LyricsTypes};
 
 fn main() {
-    let lrc_content = "[00:12.00]Hello World\n[00:15.50]Second line";
-    let data = parse(lrc_content, LyricsRawTypes::Lrc).unwrap();
+    // QRC/KRC/YRC 是逐字格式，生成时需要音节级时间数据；
+    // 这里用同样带逐字时间的 Lyricify Syllable 作为输入。
+    let syllable_content = "[4]Hel(0,600)lo(600,400) (1000,300)World(1300,700)\n\
+                            [4]Second(3000,1200) (4200,200)line(4400,1100)";
+    let data = parse(syllable_content, LyricsRawTypes::LyricifySyllable).unwrap();
 
-    // LRC -> QRC
+    // 逐字 -> QRC
     let qrc_output = generate_string(&data, LyricsTypes::Qrc).unwrap();
     println!("{}", qrc_output);
 
-    // LRC -> Lyricify Syllable
+    // 逐字 -> Lyricify Syllable
     let lyricify_output = generate_string(&data, LyricsTypes::LyricifySyllable).unwrap();
     println!("{}", lyricify_output);
 }
 ----
+
+注意：QRC/KRC/YRC 生成器只输出带音节的行，因此行级数据（LRC、行同步 TTML）转成这三种格式时得到的是 `None` 而不是错误 —— 例如 LRC 输入调用 `generate_string(&data, LyricsTypes::Qrc)` 会返回 `None`。要生成这三种格式，请使用逐字来源（QRC、KRC、YRC、TTML 逐字、Lyricify Syllable 等）。
 
 === 访问逐字歌词
 
@@ -99,8 +106,9 @@ use lyrics_helper::{parse, LyricsRawTypes};
 use lyrics_helper::models::LineInfo;
 
 fn main() {
-    let content = std::fs::read_to_string("lyrics.qrc").unwrap();
-    let data = parse(&content, LyricsRawTypes::Qrc).unwrap();
+    let content = "[0,2000]Hello(0,600) (600,400)World(1000,1000)\n\
+                   [3000,2500]Second(3000,1200) (4200,200)line(4400,1100)";
+    let data = parse(content, LyricsRawTypes::Qrc).unwrap();
 
     if let Some(lines) = &data.lines {
         for line in lines {
@@ -124,6 +132,8 @@ fn main() {
 }
 ----
 
+仓库在 `lyrics-helper/tests/test_data/` 下提供了完整的示例数据（`LrcDemo.txt`、`QrcDemo.txt`、`KrcDemo.txt`、`YrcDemo.txt`、`LyricifySyllableDemo.txt`、`MusixmatchDemo.txt`、`SpotifyDemo.txt`、`AppleSyllableDemo.txt` 等）；上面的 `content` 是其中一段等价的精简数据，直接内嵌以保证示例可以独立运行。
+
 == 运行示例
 
 从 workspace 根目录运行：
@@ -136,8 +146,8 @@ cargo run --example demo -- parsers-demo
 # 解析指定文件
 cargo run --example demo -- parse lyrics-helper/tests/test_data/LrcDemo.txt lrc
 
-# 格式转换
-cargo run --example demo -- generate lyrics-helper/tests/test_data/LrcDemo.txt lrc qrc
+# 格式转换（QRC/KRC/YRC 需要逐字数据，因此用带音节的文件）
+cargo run --example demo -- generate lyrics-helper/tests/test_data/LyricifySyllableDemo.txt lyricify-syllable qrc
 
 # 自动检测格式
 cargo run --example demo -- detect lyrics-helper/tests/test_data/LrcDemo.txt

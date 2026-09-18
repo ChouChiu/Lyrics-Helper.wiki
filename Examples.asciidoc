@@ -9,8 +9,8 @@
 use lyrics_helper::parse_auto;
 
 fn main() {
-    let content = std::fs::read_to_string("lyrics.lrc").unwrap();
-    let data = parse_auto(&content).unwrap();
+    let content = "[00:12.00]Hello World\n[00:15.50]Second line";
+    let data = parse_auto(content).unwrap();
 
     if let Some(lines) = &data.lines {
         for line in lines {
@@ -20,6 +20,8 @@ fn main() {
     }
 }
 ----
+
+仓库在 `lyrics-helper/tests/test_data/` 下提供了完整的示例数据（`LrcDemo.txt`、`QrcDemo.txt`、`KrcDemo.txt`、`YrcDemo.txt`、`LyricifySyllableDemo.txt`、`MusixmatchDemo.txt`、`SpotifyDemo.txt`、`AppleSyllableDemo.txt` 等）。以下示例都把需要的数据直接内嵌，方便复制后独立运行。
 
 === 指定格式解析
 
@@ -55,8 +57,9 @@ use lyrics_helper::{parse, LyricsRawTypes};
 use lyrics_helper::models::LineInfo;
 
 fn main() {
-    let content = std::fs::read_to_string("lyrics.qrc").unwrap();
-    let data = parse(&content, LyricsRawTypes::Qrc).unwrap();
+    let content = "[0,2000]Hello(0,600) (600,400)World(1000,1000)\n\
+                   [3000,2500]Second(3000,1200) (4200,200)line(4400,1100)";
+    let data = parse(content, LyricsRawTypes::Qrc).unwrap();
 
     if let Some(lines) = &data.lines {
         for line in lines {
@@ -84,19 +87,44 @@ fn main() {
 
 === 访问翻译和拼音
 
+翻译来自输入格式自带的翻译字段（TTML 中是 `<itunes:translation type="subtitle">`，KRC 用 `[language:]` 中的翻译数据）：
+
 [source,rust]
 ----
 use lyrics_helper::{parse, LyricsRawTypes};
-use lyrics_helper::models::LineInfo;
 
 fn main() {
-    let content = std::fs::read_to_string("lyrics.ttml").unwrap();
-    let data = parse(&content, LyricsRawTypes::Ttml).unwrap();
+    let content = r#"<?xml version="1.0" encoding="UTF-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:lang="en">
+  <body>
+    <div>
+      <p begin="0.358" end="4.933" itunes:key="L1">
+        <span begin="0.358" end="1.694">Lately</span>
+        <span begin="1.694" end="2.181">I've</span>
+        <span begin="2.181" end="2.854">been,</span>
+      </p>
+      <p begin="5.0" end="8.0" itunes:key="L2">
+        <span begin="5.0" end="6.5">Second</span>
+        <span begin="6.5" end="8.0">line</span>
+      </p>
+    </div>
+  </body>
+  <itunes:translations>
+    <itunes:translation type="subtitle" xml:lang="zh">
+      <itunes:text for="L1">最近</itunes:text>
+      <itunes:text for="L2">第二行</itunes:text>
+    </itunes:translation>
+    <itunes:translation type="subtitle" xml:lang="ja">
+      <itunes:text for="L1">最近ずっと</itunes:text>
+    </itunes:translation>
+  </itunes:translations>
+</tt>"#;
+    let data = parse(content, LyricsRawTypes::Ttml).unwrap();
 
     if let Some(lines) = &data.lines {
         for line in lines {
             // 获取主文本
-            println!("{}", line.text_from_any());
+            println!("{}", line.text_from_any().trim());
 
             // 获取中文翻译（如果存在）
             if let Some(zh) = line.chinese_translation() {
@@ -109,20 +137,39 @@ fn main() {
                     println!("  [{}] {}", lang, text);
                 }
             }
+
+            // 获取拼音/罗马音（仅当来源提供该字段时存在）
+            if let Some(rom) = line.pronunciation() {
+                println!("  拼音: {}", rom);
+            }
         }
     }
 }
 ----
 
+`translations()` 返回语言到译文的映射（`chinese_translation()` 相当于取其中的 `"zh"`），`pronunciation()` 读取拼音/罗马音，只有输入格式本身带该字段时才为 `Some`。
+
 === 处理子行（背景和声）
+
+主行之外的背景和声/对唱内容存放在子行（`sub_line()`）中。QRC 解析器不会生成子行，下面用 TTML 的 `ttm:role="x-bg"` 数据演示：
 
 [source,rust]
 ----
 use lyrics_helper::{parse, LyricsRawTypes};
 
 fn main() {
-    let content = std::fs::read_to_string("lyrics.qrc").unwrap();
-    let data = parse(&content, LyricsRawTypes::Qrc).unwrap();
+    let content = r#"<?xml version="1.0" encoding="UTF-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+  <body>
+    <div>
+      <p begin="0" end="5000">
+        <span begin="0" end="2000">Main</span>
+        <span begin="2000" end="5000" ttm:role="x-bg">(<span begin="2000" end="3500">bg</span> <span begin="3500" end="5000">vocals</span>)</span>
+      </p>
+    </div>
+  </body>
+</tt>"#;
+    let data = parse(content, LyricsRawTypes::Ttml).unwrap();
 
     if let Some(lines) = &data.lines {
         for line in lines {
@@ -140,21 +187,26 @@ fn main() {
 
 == 格式转换
 
-=== LRC 转 QRC
+=== 逐字转 QRC
+
+QRC 是逐字格式，生成器只输出带音节的行，因此输入必须是逐字数据（QRC、KRC、YRC、TTML 逐字、Lyricify Syllable 等）。只有行级时间的 LRC 输入不会报错，但 `generate_string(..., LyricsTypes::Qrc)` 会返回 `None`：
 
 [source,rust]
 ----
 use lyrics_helper::{parse, generate_string, LyricsRawTypes, LyricsTypes};
 
 fn main() {
-    let lrc = "[00:12.00]Hello World\n[00:15.50]Second line";
-    let data = parse(lrc, LyricsRawTypes::Lrc).unwrap();
+    let syllable = "[4]Hel(0,600)lo(600,400) (1000,300)World(1300,700)\n\
+                    [4]Second(3000,1200) (4200,200)line(4400,1100)";
+    let data = parse(syllable, LyricsRawTypes::LyricifySyllable).unwrap();
     let qrc = generate_string(&data, LyricsTypes::Qrc).unwrap();
     println!("{}", qrc);
 }
 ----
 
 === 批量转换为所有格式
+
+`LyricifyLines`、`QRC`、`KRC`、`YRC` 都需要音节数据，所以这里用逐字输入；行级输入只会成功生成 LRC：
 
 [source,rust]
 ----
@@ -179,6 +231,12 @@ fn convert_to_all_formats(input: &str) {
         }
     }
 }
+
+fn main() {
+    let syllable = "[4]Hel(0,600)lo(600,400) (1000,300)World(1300,700)\n\
+                    [4]Second(3000,1200) (4200,200)line(4400,1100)";
+    convert_to_all_formats(syllable);
+}
 ----
 
 === 跨格式转换（QRC -> LRC）
@@ -188,10 +246,12 @@ fn convert_to_all_formats(input: &str) {
 use lyrics_helper::{parse, generate_string, LyricsRawTypes, LyricsTypes};
 
 fn main() {
-    let qrc_content = std::fs::read_to_string("lyrics.qrc").unwrap();
-    let data = parse(&qrc_content, LyricsRawTypes::Qrc).unwrap();
+    let qrc_content = "[0,2000]Hello(0,600) (600,400)World(1000,1000)\n\
+                       [3000,2500]Second(3000,1200) (4200,200)line(4400,1100)";
+    let data = parse(qrc_content, LyricsRawTypes::Qrc).unwrap();
 
     // QRC 逐字 -> LRC 逐行（音节信息会丢失）
+    // 默认的 EndTimeOutputType::Huge 会在“与下一行间隔超过 5 秒”以及最后一行时补一个结束时间戳行
     let lrc = generate_string(&data, LyricsTypes::Lrc).unwrap();
     println!("{}", lrc);
 }
@@ -199,26 +259,30 @@ fn main() {
 
 == 歌词解密
 
+`decrypt_qrc()` 接受十六进制编码的加密内容，`decrypt_krc()` 接受 Base64 编码的 KRC 文件内容；两者都返回解密后的明文歌词，可以直接交给 `parse()`：
+
 [source,rust]
 ----
 use lyrics_helper::{decrypt_qrc, decrypt_krc, parse, LyricsRawTypes};
 
 fn main() {
-    // 解密 QRC 并解析
-    let qrc_encrypted = std::fs::read_to_string("encrypted.qrc").unwrap();
-    if let Some(decrypted) = decrypt_qrc(&qrc_encrypted) {
+    // 解密 QRC 并解析（十六进制字符串）
+    let qrc_encrypted = "9FD341D70ACF96D59FB0C7DBB4D6DC3597BDB2000DB276840C98E56C039C7200698E953BBA404B8F7B04CF1342633627F64E04CEF5B16748696B9A64B3987B174943C1CE7EFB04A0725C8833D4ED3DA19E2B2B2EAE76F5365BE4571E7EA46C44";
+    if let Some(decrypted) = decrypt_qrc(qrc_encrypted) {
         let data = parse(&decrypted, LyricsRawTypes::Qrc).unwrap();
         println!("QRC: {} 行歌词", data.lines.as_ref().map_or(0, |l| l.len()));
     }
 
-    // 解密 KRC 并解析
-    let krc_encrypted = std::fs::read_to_string("encrypted.krc").unwrap();
-    if let Some(decrypted) = decrypt_krc(&krc_encrypted) {
+    // 解密 KRC 并解析（Base64 字符串，内容是整个 KRC 文件）
+    let krc_encrypted = "ZW5jATjbRP1lOPQHXXKcXljGDS1LHs1b4rMxn58btWWOJJCF79wYmBOoq7odqXZ/ftLmaPxG7ZQUJK5dnqpFhFC3c7hs2r6JhXFxyQQnrw==";
+    if let Some(decrypted) = decrypt_krc(krc_encrypted) {
         let data = parse(&decrypted, LyricsRawTypes::Krc).unwrap();
         println!("KRC: {} 行歌词", data.lines.as_ref().map_or(0, |l| l.len()));
     }
 }
 ----
+
+上面两段密文按 `lyrics-crypto` 的解密流程逆向生成（QRC 段解出 QRC 歌词，KRC 段解出 KRC 歌词），可直接粘贴运行。
 
 == 时间偏移
 
@@ -231,7 +295,7 @@ fn main() {
     let content = "[00:12.00]Hello World\n[00:15.50]Second line";
     let mut data = parse(content, LyricsRawTypes::Lrc).unwrap();
 
-    // 将所有歌词提前 500ms
+    // 正值让时间戳提前，负值让时间戳延后；这里把所有歌词延后 500ms
     if let Some(lines) = &mut data.lines {
         add_offset(lines, -500);
     }
@@ -248,8 +312,8 @@ fn main() {
 use lyrics_helper::helpers::type_helper::get_lyrics_types;
 
 fn main() {
-    let content = std::fs::read_to_string("unknown_format.txt").unwrap();
-    let detected = get_lyrics_types(&content);
+    let content = "[00:12.00]Hello World\n[00:15.50]Second line";
+    let detected = get_lyrics_types(content);
     println!("检测到格式: {:?}", detected);
 }
 ----
@@ -266,8 +330,8 @@ cargo run --example demo -- parsers-demo
 # 解析指定文件
 cargo run --example demo -- parse lyrics-helper/tests/test_data/LrcDemo.txt lrc
 
-# 格式转换
-cargo run --example demo -- generate lyrics-helper/tests/test_data/LrcDemo.txt lrc qrc
+# 格式转换（QRC/KRC/YRC 需要逐字数据，因此用带音节的文件）
+cargo run --example demo -- generate lyrics-helper/tests/test_data/LyricifySyllableDemo.txt lyricify-syllable qrc
 
 # 自动检测
 cargo run --example demo -- detect lyrics-helper/tests/test_data/LrcDemo.txt

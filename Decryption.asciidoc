@@ -1,17 +1,18 @@
 = Decryption
 
-歌词解密功能用于处理 QRC（QQ 音乐）和 KRC（酷狗音乐）的加密歌词。
+歌词解密功能用于处理 QRC（QQ 音乐）和 KRC（酷狗音乐）的加密歌词。`decrypt_qrc()` 与 `decrypt_krc()` 都返回 `Option<String>`，解密失败（编码非法、解压失败等）时得到 `None`。
 
 == QRC 解密
 
-QRC 歌词使用 AES/ECB 模式加密。`decrypt_qrc()` 接受 Base64 编码的加密内容，返回解密后的 QRC 格式文本。
+QRC 加密内容是一个十六进制字符串。解密流程为：去除空白 → 十六进制解码 → Triple DES（3DES-EDE，24 字节密钥）按 8 字节分组解密 → zlib 解压 → UTF-8 解码。`decrypt_qrc()` 接受该十六进制字符串，返回解密后的 QRC 格式文本。
 
 [source,rust]
 ----
 use lyrics_helper::decrypt_qrc;
 
 fn main() {
-    let encrypted = "encrypted_qrc_content_here";
+    // 一段真实的 QRC 加密内容（十六进制）
+    let encrypted = "9FD341D70ACF96D59FB0C7DBB4D6DC3597BDB2000DB276840C98E56C039C7200698E953BBA404B8F7B04CF1342633627F64E04CEF5B16748696B9A64B3987B174943C1CE7EFB04A0725C8833D4ED3DA19E2B2B2EAE76F5365BE4571E7EA46C44";
     match decrypt_qrc(encrypted) {
         Some(decrypted) => println!("解密结果:\n{}", decrypted),
         None => println!("解密失败"),
@@ -26,7 +27,7 @@ fn main() {
 use lyrics_helper::{decrypt_qrc, parse, LyricsRawTypes};
 
 fn main() {
-    let encrypted = "encrypted_qrc_content";
+    let encrypted = "9FD341D70ACF96D59FB0C7DBB4D6DC3597BDB2000DB276840C98E56C039C7200698E953BBA404B8F7B04CF1342633627F64E04CEF5B16748696B9A64B3987B174943C1CE7EFB04A0725C8833D4ED3DA19E2B2B2EAE76F5365BE4571E7EA46C44";
     if let Some(decrypted) = decrypt_qrc(encrypted) {
         let data = parse(&decrypted, LyricsRawTypes::Qrc).unwrap();
         println!("解析到 {} 行歌词", data.lines.as_ref().map_or(0, |l| l.len()));
@@ -34,17 +35,20 @@ fn main() {
 }
 ----
 
+上面两个示例解出的都是同一段两行 QRC 歌词；密文按 `lyrics-crypto` 的解密流程逆向生成，可以直接粘贴运行。
+
 == KRC 解密
 
-KRC 歌词使用 DES/ECB 加密 + zlib 压缩。`decrypt_krc()` 接受 KRC 文件内容（Base64 编码），返回解密后的文本。
+KRC 文件内容是一个 Base64 字符串。解密流程为：Base64 解码 → 跳过开头的 4 字节魔数头 → 与 16 字节密钥逐字节循环 XOR → zlib 解压 → 去掉首字节 → UTF-8 解码。`decrypt_krc()` 接受该 Base64 字符串（即 KRC 文件内容），返回解密后的文本。
 
 [source,rust]
 ----
 use lyrics_helper::decrypt_krc;
 
 fn main() {
-    let krc_content = std::fs::read_to_string("encrypted.krc").unwrap();
-    match decrypt_krc(&krc_content) {
+    // 一段真实的 KRC 文件内容（Base64，开头 4 字节为魔数头）
+    let krc_content = "ZW5jATjbRP1lOPQHXXKcXljGDS1LHs1b4rMxn58btWWOJJCF79wYmBOoq7odqXZ/ftLmaPxG7ZQUJK5dnqpFhFC3c7hs2r6JhXFxyQQnrw==";
+    match decrypt_krc(krc_content) {
         Some(decrypted) => println!("解密结果:\n{}", decrypted),
         None => println!("解密失败"),
     }
@@ -58,13 +62,17 @@ fn main() {
 use lyrics_helper::{decrypt_krc, parse, LyricsRawTypes};
 
 fn main() {
-    let krc_content = std::fs::read_to_string("encrypted.krc").unwrap();
-    if let Some(decrypted) = decrypt_krc(&krc_content) {
+    let krc_content = "ZW5jATjbRP1lOPQHXXKcXljGDS1LHs1b4rMxn58btWWOJJCF79wYmBOoq7odqXZ/ftLmaPxG7ZQUJK5dnqpFhFC3c7hs2r6JhXFxyQQnrw==";
+    if let Some(decrypted) = decrypt_krc(krc_content) {
         let data = parse(&decrypted, LyricsRawTypes::Krc).unwrap();
         println!("解析到 {} 行歌词", data.lines.as_ref().map_or(0, |l| l.len()));
     }
 }
 ----
+
+上面两个示例解出的都是同一段两行 KRC 歌词；密文同样按 `lyrics-crypto` 的解密流程逆向生成。
+
+如果手上是 KRC 文件的原始字节而不是 Base64 文本，用 `lyrics_helper::decrypter::decrypter::krc::decrypter::decrypt_lyrics_from_file(&bytes)`。
 
 == 技术细节
 
@@ -73,20 +81,22 @@ fn main() {
 | 格式 | 加密算法 | 压缩 | 说明
 
 | QRC
-| AES-128-ECB
-| 无
-| Base64 编码的加密内容
+| Triple DES (3DES-EDE)
+| zlib
+| 十六进制编码的加密内容
 
 | KRC
-| DES-ECB
+| XOR（16 字节循环密钥）
 | zlib
-| 文件头包含 4 字节魔数 + 密钥
+| Base64 编码，开头 4 字节为魔数头
 |===
 
 解密实现在 `lyrics-crypto` crate 中，依赖：
 
-* `flate2` -- zlib 解压（KRC）
-* `base64` -- Base64 编解码
+* `flate2` -- zlib 解压（QRC 与 KRC）
+* `base64` -- Base64 编解码（KRC）
+
+QRC 的十六进制解码与 3DES 实现都在 crate 内部完成，未使用外部加密库（`aes`、`md-5` 只用于网易云 eapi 的请求参数加密）。
 
 == 相关页面
 

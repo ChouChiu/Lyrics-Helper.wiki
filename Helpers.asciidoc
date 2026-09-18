@@ -30,9 +30,12 @@ Lyricify Lines -> LRC，仍无匹配则返回 `Unknown`。
 [source,rust]
 ----
 use lyrics_helper::helpers::type_helper::get_lyrics_types;
+use lyrics_helper::LyricsRawTypes;
 
-let content = std::fs::read_to_string("unknown.txt").unwrap();
-let detected = get_lyrics_types(&content);
+// 实际使用时内容来自文件或网络响应，这里直接内联一段 LRC
+let content = "[00:12.00]Hello World\n[00:15.50]Second line";
+let detected = get_lyrics_types(content);
+assert!(matches!(detected, LyricsRawTypes::Lrc), "检测到 {detected:?}");
 println!("检测到格式: {:?}", detected);
 ----
 
@@ -112,7 +115,7 @@ println!("检测到格式: {:?}", detected);
 pub fn add_offset(lines: &mut [LineInfo], offset: i32)
 ----
 
-对所有歌词行应用时间偏移（毫秒）。正值使时间戳延后，负值使时间戳提前。递归处理子行。支持所有四种 `LineInfo` 变体。
+对所有歌词行应用时间偏移（毫秒）。实现为 `start_time -= offset`，因此**正值使时间戳前移（歌词提前出现），负值使时间戳后移**（与 LRC `[offset:]` 标签语义一致）。递归处理子行。支持所有四种 `LineInfo` 变体。
 
 [source,rust]
 ----
@@ -122,9 +125,9 @@ use lyrics_helper::helpers::offset_helper::add_offset;
 let content = "[00:12.00]Hello World\n[00:15.50]Second line";
 let mut data = parse(content, LyricsRawTypes::Lrc).unwrap();
 
-// 将所有歌词提前 500ms
+// 正值使时间戳前移：12.000s 的歌词提前 500ms 后变为 11.500s
 if let Some(lines) = &mut data.lines {
-    add_offset(lines, -500);
+    add_offset(lines, 500);
 }
 
 let output = generate_string(&data, LyricsTypes::Lrc).unwrap();
@@ -145,13 +148,16 @@ pub fn add_offset_to_syllables(syllables: &mut [SyllableInfo], offset: i32)
 
 === `to_simplified` / `to_traditional`
 
+繁体转简体 / 简体转繁体（`pub fn to_simplified(text: &str) -> String` /
+`pub fn to_traditional(text: &str) -> String`）。转换器按需初始化并全局复用。
+
 [source,rust]
 ----
-pub fn to_simplified(text: &str) -> String
-pub fn to_traditional(text: &str) -> String
-----
+use lyrics_helper::helpers::chinese_helper::{to_simplified, to_traditional};
 
-繁体转简体 / 简体转繁体。转换器按需初始化并全局复用。
+println!("{}", to_simplified("漢語"));  // 汉语
+println!("{}", to_traditional("汉语")); // 漢語
+----
 
 === `to_simplified_forced`
 
@@ -189,8 +195,11 @@ pub fn remove_front_back_brackets(s: &str) -> String
 
 [source,rust]
 ----
-pub fn has_chinese(s: &str) -> bool
-pub fn is_chinese_or_japanese_character(character: char) -> bool
+use lyrics_helper::helpers::string_helper::{has_chinese, is_chinese_or_japanese_character};
+
+println!("{}", has_chinese("汉语"));                    // true：落在 4E00-9FFF
+println!("{}", has_chinese("ひらがな"));                 // false：假名不在该区
+println!("{}", is_chinese_or_japanese_character('ひ'));  // true：范围更宽，含假名
 ----
 
 `has_chinese` 只覆盖 CJK 统一表意文字区（`\u{4E00}`-`\u{9FFF}`），对应上游
@@ -201,8 +210,11 @@ pub fn is_chinese_or_japanese_character(character: char) -> bool
 
 [source,rust]
 ----
-pub fn collapse_whitespace(s: &str) -> String
-pub fn remove_duo_spaces(s: &str) -> String
+use lyrics_helper::helpers::string_helper::{collapse_whitespace, remove_duo_spaces};
+
+let text = "  Hello   World  ";
+println!("{:?}", collapse_whitespace(text)); // "Hello World"：折叠连续空白并 trim
+println!("{:?}", remove_duo_spaces(text));   // " Hello World "：只压缩连续空格，不 trim
 ----
 
 `collapse_whitespace` 把任意连续空白折叠为单个空格并去除首尾空白；
@@ -212,8 +224,11 @@ pub fn remove_duo_spaces(s: &str) -> String
 
 [source,rust]
 ----
-pub fn compute_text_same(text_x: &str, text_y: &str, is_case_sensitive: bool) -> f64
-pub fn lcs_length(x: &str, y: &str) -> usize
+use lyrics_helper::helpers::string_helper::{compute_text_same, lcs_length};
+
+println!("{:.1}", compute_text_same("Hello World", "hello world", false)); // 100.0：忽略大小写
+println!("{:.1}", compute_text_same("Hello World", "hello world", true));  // 81.8：区分大小写
+println!("{}", lcs_length("ABCBDAB", "BDCABA"));                           // 4
 ----
 
 基于最长公共子序列计算两段文本的相似度（0.0~100.0），搜索结果匹配时使用。

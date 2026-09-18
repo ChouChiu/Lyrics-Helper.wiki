@@ -6,11 +6,12 @@
 
 === `parse_auto`
 
-自动检测歌词格式并解析。
+自动检测歌词格式并解析。实现在 `lyrics-parsers` 的 `parsers::parse_lyrics_auto`，
+`lyrics-helper` 门面把它再导出为 `parse_auto`：
 
 [source,rust]
 ----
-pub fn parse_auto(input: &str) -> Option<LyricsData>
+pub fn parse_lyrics_auto(input: &str) -> Option<LyricsData>
 ----
 
 * `input` -- 歌词文本内容
@@ -34,9 +35,11 @@ if let Some(lines) = &data.lines {
 
 指定格式解析歌词。当已知输入格式时，可避免检测开销。
 
+实现在 `lyrics-parsers` 的 `parsers::parse_lyrics`，门面再导出为 `parse`：
+
 [source,rust]
 ----
-pub fn parse(input: &str, raw_type: LyricsRawTypes) -> Option<LyricsData>
+pub fn parse_lyrics(input: &str, raw_type: LyricsRawTypes) -> Option<LyricsData>
 ----
 
 * `input` -- 歌词文本内容
@@ -59,45 +62,64 @@ let data = parse(lrc_content, LyricsRawTypes::Lrc).unwrap();
 
 [source,rust]
 ----
-pub fn generate_string(data: &LyricsData, lyrics_type: LyricsTypes) -> Option<String>
+pub fn generate_string(lyrics_data: &LyricsData, lyrics_type: LyricsTypes) -> Option<String>
 ----
 
-* `data` -- 歌词数据引用
+* `lyrics_data` -- 歌词数据引用
 * `lyrics_type` -- 目标输出格式（`LyricsTypes` 枚举）
-* 返回 `Some(String)` 生成成功时，`None` 不支持的格式时
+* 返回 `Some(String)` 生成成功时，`None` 不支持的格式或生成结果为空时
+
+[NOTE]
+====
+QRC / KRC / YRC 生成器只输出音节级数据。行级格式（LRC 等）没有音节，
+生成逐字格式时结果是空字符串，`generate_string` 会因此返回 `None`。
+要生成逐字格式，输入必须来自 QRC / KRC / YRC / TTML / Spotify 等逐字来源。
+====
 
 [source,rust]
 ----
-use lyrics_helper::{parse, generate_string, LyricsRawTypes, LyricsTypes};
+use lyrics_helper::{generate_string, parse, LyricsRawTypes, LyricsTypes};
 
-let data = parse("[00:12.00]Hello World", LyricsRawTypes::Lrc).unwrap();
+// QRC / KRC / YRC / TTML / Spotify 这类来源才有音节级数据
+let data = parse("[0,2000]Hel(0,500)lo(500,500) World(1000,1000)", LyricsRawTypes::Qrc)
+    .unwrap();
+
 let qrc = generate_string(&data, LyricsTypes::Qrc).unwrap();
+assert_eq!(qrc, "[0,2000]Hel(0,500)lo(500,500) World(1000,1000)\n");
+
+// 行级输入转逐字格式会失败
+let lrc = parse("[00:12.00]Hello World", LyricsRawTypes::Lrc).unwrap();
+assert!(generate_string(&lrc, LyricsTypes::Qrc).is_none());
 ----
 
 == 解密
 
 === `decrypt_qrc`
 
-解密 QRC 加密歌词（AES/ECB）。
+解密 QRC 加密歌词（去除空白 → 十六进制解码 → Triple DES 解密 → zlib 解压）。
+
+实现在 `lyrics-crypto` 的 `decrypter::qrc::decrypter`，门面再导出为 `decrypt_qrc`：
 
 [source,rust]
 ----
-pub fn decrypt_qrc(encrypted: &str) -> Option<String>
+pub fn decrypt_lyrics(encrypted_lyrics: &str) -> Option<String>
 ----
 
-* `encrypted` -- Base64 编码的加密 QRC 内容
+* `encrypted_lyrics` -- 十六进制编码的加密 QRC 内容（空白字符会被忽略）
 * 返回解密后的 QRC 格式文本
 
 === `decrypt_krc`
 
-解密 KRC 加密歌词（DES/ECB + zlib 解压）。
+解密 KRC 加密歌词（Base64 解码 → 跳过 4 字节魔数头 → XOR 解密 → zlib 解压）。
+
+实现在 `lyrics-crypto` 的 `decrypter::krc::decrypter`，门面再导出为 `decrypt_krc`：
 
 [source,rust]
 ----
-pub fn decrypt_krc(encrypted: &str) -> Option<String>
+pub fn decrypt_lyrics(encrypted_lyrics: &str) -> Option<String>
 ----
 
-* `encrypted` -- KRC 文件内容（Base64 编码）
+* `encrypted_lyrics` -- KRC 文件内容（Base64 编码）
 * 返回解密后的 KRC 格式文本
 
 解密后可继续解析：
@@ -106,9 +128,14 @@ pub fn decrypt_krc(encrypted: &str) -> Option<String>
 ----
 use lyrics_helper::{decrypt_qrc, parse, LyricsRawTypes};
 
+// 输入不是合法的十六进制密文时返回 None，不会 panic
 let encrypted = "encrypted_qrc_content";
-if let Some(decrypted) = decrypt_qrc(encrypted) {
-    let data = parse(&decrypted, LyricsRawTypes::Qrc).unwrap();
+match decrypt_qrc(encrypted) {
+    Some(decrypted) => {
+        let data = parse(&decrypted, LyricsRawTypes::Qrc).unwrap();
+        println!("解密后 {} 行", data.lines.as_ref().map_or(0, Vec::len));
+    }
+    None => println!("不是有效的加密 QRC 内容"),
 }
 ----
 

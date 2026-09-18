@@ -23,8 +23,9 @@ pub struct LyricsData {
 [source,rust]
 ----
 pub struct FileInfo {
-    pub lyrics_type: LyricsTypes,              // 歌词格式类型
-    pub sync_types: SyncTypes,                 // 同步类型
+    #[serde(rename = "type")]                 // 序列化后字段名为 "type"
+    pub lyrics_type: LyricsTypes,             // 歌词格式类型
+    pub sync_types: SyncTypes,                // 同步类型
     pub additional_info: Option<AdditionalFileInfo>,  // 格式附加信息
 }
 ----
@@ -204,7 +205,13 @@ pub enum SyllableItem {
 ----
 pub struct FullSyllableInfo {
     pub sub_items: Vec<SyllableInfo>,
-    // 聚合文本与首尾时间由子项推导并缓存
+    // 聚合文本与首尾时间由子项推导并缓存，下列字段为私有缓存
+    #[serde(skip)]
+    cached_text: RefCell<Option<String>>,
+    #[serde(skip)]
+    cached_start_time: Cell<Option<i32>>,
+    #[serde(skip)]
+    cached_end_time: Cell<Option<i32>>,
 }
 ----
 

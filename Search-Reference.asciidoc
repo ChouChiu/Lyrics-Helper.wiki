@@ -56,7 +56,8 @@ pub struct SearchResult {
 
 == `Searcher` Trait
 
-所有 searcher 实现的 trait：
+所有 searcher 实现的 trait。错误契约：`Ok(vec![])` 表示搜索请求成功但没有匹配结果，
+`Err(_)` 表示请求失败（网络不通、被限流、命中 captcha、平台返回业务错误码等）。
 
 [source,rust]
 ----
@@ -67,10 +68,56 @@ pub trait Searcher: Sync {
     fn searcher_type(&self) -> Searchers;
 
     // 必须实现：使用原始搜索字符串搜索
-    async fn search_for_results_str(&self, search_string: &str) -> Option<Vec<SearchResult>>;
+    async fn search_for_results_str(&self, search_string: &str) -> Result<Vec<SearchResult>, SearchError>;
 
     // 可选覆盖：使用 TrackMetadata 搜索（默认构建 "{title} {artist} {album}" 查询）
-    async fn search_for_results(&self, track: &TrackMetadata) -> Option<Vec<SearchResult>>;
+    async fn search_for_results(&self, track: &TrackMetadata) -> Result<Vec<SearchResult>, SearchError>;
+}
+----
+
+== `SearchError`
+
+搜索与歌词获取共用的 crate 级错误类型，门面 crate 顶层再导出为
+`lyrics_helper::SearchError`：
+
+[cols="1,3"]
+|===
+| 变体 | 含义
+
+| `Http(reqwest::Error)`
+| 网络请求失败或响应体按目标类型解码失败
+
+| `Json(serde_json::Error)`
+| 响应文本不是合法 JSON
+
+| `Status(u16)`
+| 服务端返回非 2xx 状态码
+
+| `Api(String)`
+| HTTP 成功但平台返回业务错误（消息含原始错误码）
+
+| `Captcha`
+| 命中验证码风控（Musixmatch 401 + captcha）
+
+| `Payload(String)`
+| 响应内容格式不符（base64 / UTF-8 解码失败等）
+
+| `InvalidConfig(String)`
+| 传入的配置非法
+|===
+
+[source,rust]
+----
+use lyrics_helper::searchers::netease::NeteaseSearcher;
+use lyrics_helper::searchers::search_for_best_result;
+use lyrics_helper::SearchError;
+
+match search_for_best_result(&NeteaseSearcher, &track).await {
+    Ok(Some(best)) => println!("{}", best.title),
+    Ok(None) => println!("搜索成功但没有结果"),
+    Err(SearchError::Status(429)) => println!("被限流"),
+    Err(SearchError::Captcha) => println!("命中验证码"),
+    Err(error) => println!("搜索失败: {error}"),
 }
 ----
 
@@ -104,8 +151,11 @@ pub async fn search_with_refinement(
     searcher: &dyn Searcher,
     track: &TrackMetadata,
     full_search: bool,        // true: 收集所有匹配级别的结果
-) -> Vec<SearchResult>
+) -> Result<Vec<SearchResult>, SearchError>
 ----
+
+返回 `Ok(vec![])` 表示所有查询层都成功但没有结果；全部层都没有结果、且至少一层失败时
+返回 `Err`（最后一次错误）。
 
 [source,rust]
 ----
@@ -118,8 +168,23 @@ track.title = Some("晴天".to_string());
 track.artist = Some("周杰伦".to_string());
 track.ensure_artists();
 
-let results = search_with_refinement(&NeteaseSearcher, &track, true).await;
+let results = search_with_refinement(&NeteaseSearcher, &track, true)
+    .await
+    .expect("搜索失败");
 ----
+
+=== `search_for_best_result`
+
+[source,rust]
+----
+pub async fn search_for_best_result(
+    searcher: &dyn Searcher,
+    track: &TrackMetadata,
+) -> Result<Option<SearchResult>, SearchError>
+----
+
+两段式搜索（先不完整、再完整）。`Ok(Some(_))` 为最佳结果，`Ok(None)` 表示搜索成功
+但没有结果，两趟都失败且没有结果时返回 `Err`。
 
 === `search_for_best_result_with_match`
 
@@ -131,18 +196,21 @@ pub async fn search_for_best_result_with_match(
     searcher: &dyn Searcher,
     track: &TrackMetadata,
     minimum_match: MatchType,
-) -> Option<SearchResult>
+) -> Result<Option<SearchResult>, SearchError>
 ----
 
 [source,rust]
 ----
 use lyrics_helper::searchers::compare_helper::MatchType;
+use lyrics_helper::searchers::netease::NeteaseSearcher;
 use lyrics_helper::searchers::search_for_best_result_with_match;
 
 // 只接受 Medium 以上匹配度
 let result = search_for_best_result_with_match(
     &NeteaseSearcher, &track, MatchType::Medium
-).await;
+)
+.await
+.expect("搜索失败");
 ----
 
 === `compare_track`

@@ -53,9 +53,10 @@ pub use lyrics_core::*;              // 模型、traits、helpers
 pub use lyrics_parsers as parsers;
 pub use lyrics_generators as generators;
 pub use lyrics_crypto as decrypter;
-pub use lyrics_search as search;     // #[cfg(feature = "search")]
-pub use lyrics_search::searchers;    // #[cfg(feature = "search")]
-pub use lyrics_search::providers;    // #[cfg(feature = "search")]
+pub use lyrics_search as search;            // #[cfg(feature = "search")]
+pub use lyrics_search::error::SearchError;  // #[cfg(feature = "search")]
+pub use lyrics_search::searchers;           // #[cfg(feature = "search")]
+pub use lyrics_search::providers;           // #[cfg(feature = "search")]
 
 // 顶层便捷函数
 pub use lyrics_parsers::parsers::parse_lyrics as parse;
@@ -121,7 +122,7 @@ LyricsData (顶层容器)
 # lyrics-search/Cargo.toml
 [features]
 default = ["search"]
-search = ["dep:reqwest", "dep:tokio", "dep:async-trait", "dep:urlencoding", "dep:rand"]
+search = ["reqwest", "tokio", "async-trait", "urlencoding", "rand", "base64"]
 ----
 
 [source,toml]
@@ -129,7 +130,7 @@ search = ["dep:reqwest", "dep:tokio", "dep:async-trait", "dep:urlencoding", "dep
 # lyrics-helper/Cargo.toml
 [features]
 default = ["search"]
-search = ["dep:lyrics-search", "lyrics-search/search"]
+search = ["lyrics-search"]
 ----
 
 离线模式：

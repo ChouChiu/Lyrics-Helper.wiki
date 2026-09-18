@@ -75,15 +75,19 @@ async fn main() {
     track.ensure_artists();
 
     match search_for_best_result(&NeteaseSearcher, &track).await {
-        Some(result) => {
+        Ok(Some(result)) => {
             println!("标题: {}", result.title);
             println!("艺术家: {}", result.artist());
             println!("匹配度: {:?}", result.match_type);
         }
-        None => println!("未找到匹配"),
+        Ok(None) => println!("未找到匹配"),
+        Err(error) => println!("搜索失败: {error}"),
     }
 }
 ----
+
+`Ok(None)` 表示搜索请求成功但没有结果；请求失败（网络不通、被限流、命中 captcha 等）
+一律是 `Err`，错误类型见 link:Search-Reference[Search-Reference] 的 `SearchError` 一节。
 
 === 多平台搜索
 
@@ -113,8 +117,9 @@ async fn main() {
 
     for (name, searcher) in &platforms {
         match search_for_best_result(*searcher, &track).await {
-            Some(best) => println!("{}: {} (匹配: {:?})", name, best.title, best.match_type),
-            None => println!("{}: 未找到", name),
+            Ok(Some(best)) => println!("{}: {} (匹配: {:?})", name, best.title, best.match_type),
+            Ok(None) => println!("{}: 未找到", name),
+            Err(error) => println!("{}: 搜索失败: {}", name, error),
         }
     }
 }
@@ -139,12 +144,15 @@ async fn main() {
     track.artist = Some("周杰伦".to_string());
     track.ensure_artists();
 
-    if let Some(result) = search_for_best_result(&NeteaseSearcher, &track).await {
+    if let Ok(Some(result)) = search_for_best_result(&NeteaseSearcher, &track).await {
         match result.searcher_type {
             Searchers::Netease => {
                 let song_id: i64 = result.id.parse().unwrap_or(0);
-                if let Some((lyric, _trans)) = netease::api::get_lyrics(song_id).await {
-                    println!("{}", lyric);
+                match netease::api::get_lyrics(song_id).await {
+                    // 请求成功：某一类歌词缺失时元组里对应元素为 None
+                    Ok((Some(lyric), _translation)) => println!("{lyric}"),
+                    Ok((None, _)) => println!("该曲目没有逐行歌词"),
+                    Err(error) => println!("取歌词失败: {error}"),
                 }
             }
             _ => {}

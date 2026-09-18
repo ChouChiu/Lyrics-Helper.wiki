@@ -160,6 +160,14 @@ pub enum SyllableItem {
 `syl.text` -> `syl.text()`，`syl.start_time` -> `syl.start_time()`。
 ====
 
+[NOTE]
+====
+`SyllableItem` 没有实现 `PartialEq` / `Eq`（上游 C# 的 `ISyllableInfo` 也没有相等语义）。
+0.2 曾有一个只比较 `start_time` / `end_time`、忽略文本的实现，会让 `contains` /
+`dedup` / `assert_eq!` 得出「不同的词只要时间相同就相等」的结果，0.3 已删除。
+需要按时间比较时显式写 `a.start_time() == b.start_time() && a.end_time() == b.end_time()`。
+====
+
 === 方法
 
 [cols="1,2"]

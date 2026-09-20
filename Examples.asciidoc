@@ -1,4 +1,4 @@
-= Examples
+= 使用示例
 
 == 解析歌词
 
@@ -348,7 +348,7 @@ cargo run --example demo -- generators-demo
 
 == 相关页面
 
-* link:API-Reference[API-Reference] -- 完整 API 说明
-* link:Search[Search] -- 搜索功能示例
-* link:Decryption[Decryption] -- 解密功能详情
-* link:Helpers[Helpers] -- 辅助工具
+* link:API-Reference[API 概览] -- 完整 API 说明
+* link:Search[搜索功能] -- 搜索功能示例
+* link:Decryption[歌词解密] -- 解密功能详情
+* link:Helpers[辅助工具] -- 辅助工具

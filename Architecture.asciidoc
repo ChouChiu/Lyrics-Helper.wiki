@@ -1,136 +1,162 @@
-= Architecture
+= 项目架构
 
 == Workspace 结构
 
-项目采用 Cargo workspace，由 6 个 crate 组成：
+Cargo workspace，6 个 crate：
 
 ----
 Lyrics-Helper/
-├── Cargo.toml                   # workspace 定义
-├── lyrics-core/                 # 核心模型与 traits
+├── Cargo.toml                 # workspace 定义（虚拟 manifest，无根 package）
+├── lyrics-core/               # 模型、trait、辅助工具
 │   └── src/
-│       ├── models/              # 数据模型 (LyricsData, LineInfo, SyllableItem, ...)
-│       ├── traits/              # trait 定义 (LyricsParser, LyricsGenerator, LyricsDecrypter)
-│       └── helpers/             # 辅助工具 (chinese, string, math, offset, type detection)
-├── lyrics-parsers/              # 各格式解析器实现
-├── lyrics-generators/           # 各格式生成器实现
-├── lyrics-crypto/               # QRC/KRC 解密 (3DES/XOR) + 网易云 eapi 参数加密 (AES-128-ECB)
-├── lyrics-search/               # 各平台搜索 (search feature)
+│       ├── models/            # LyricsData, LineInfo, SyllableItem, TrackMetadata, 枚举
+│       ├── traits/            # LyricsParser, LyricsGenerator, LyricsDecrypter
+│       └── helpers/           # type_helper, string_helper, math_helper,
+│           │                  # offset_helper, chinese_helper
+│           └── optimization/  # 歌词优化：音节合并、大小写规范化、信息行识别等
+├── lyrics-parsers/            # 每种格式一个解析器
+├── lyrics-generators/         # 每种格式一个生成器
+├── lyrics-crypto/             # QRC/KRC 解密、QRC XML 清洗、网易云 eapi 参数加密
+├── lyrics-search/             # 各平台搜索与歌词获取（search feature）
 │   └── src/
-│       ├── error.rs             # crate 级错误类型 (SearchError)
-│       ├── searchers/           # Searcher trait + 各平台实现
-│       └── providers/           # 底层 API 客户端
-└── lyrics-helper/               # 门面 crate，re-export 全部
+│       ├── error.rs           # crate 级错误类型 SearchError
+│       ├── providers/web/     # 各平台 HTTP 客户端（base_api + 每平台 api/response）
+│       └── searchers/         # Searcher trait、各平台实现、匹配度计算
+└── lyrics-helper/             # 门面 crate
+    ├── src/lib.rs             # re-export + 顶层便捷函数
+    ├── tests/                 # 集成测试与 test_data/ fixtures
+    └── examples/              # demo / search_test / search_lyrics_test
 ----
+
+示例只存在于 `lyrics-helper/examples/`。仓库根目录不再有 `examples/`——
+那份是重复副本，且因为 workspace 是虚拟 manifest，cargo 从未编译过它。
 
 == Crate 依赖关系
 
 ----
-lyrics-core
-  ├── lyrics-parsers
-  ├── lyrics-generators
-  ├── lyrics-crypto
-  │     └── lyrics-search (同时依赖 lyrics-core 和 lyrics-crypto)
-  └─────────── lyrics-helper (facade)
+                 lyrics-core
+                      │
+      ┌───────────────┼───────────────┐
+      │               │               │
+lyrics-parsers  lyrics-generators  lyrics-crypto
+      │               │               │
+      │               │               └──► lyrics-search
+      │               │                      │
+      └───────────────┴──────────────────────┘
+                      │
+                 lyrics-helper
 ----
 
-* `lyrics-core` -- 基础层，定义模型和 traits，无外部依赖（仅 serde）
-* `lyrics-parsers` -- 依赖 `lyrics-core`，实现各格式解析器
-* `lyrics-generators` -- 依赖 `lyrics-core`，实现各格式生成器
-* `lyrics-crypto` -- 依赖 `lyrics-core` + `flate2` + `base64` + `regex` + `quick-xml` + `aes` + `md-5`，实现 QRC/KRC 解密与网易云 eapi 参数加密
-* `lyrics-search` -- 依赖 `lyrics-core` + `lyrics-crypto` + `serde`/`serde_json`/`regex`，以及 search feature 下的 `reqwest`/`tokio`/`async-trait`/`urlencoding`/`rand`/`base64`
-* `lyrics-helper` -- 门面 crate，re-export 所有子 crate
+`lyrics-search` 同时依赖 `lyrics-core` 与 `lyrics-crypto`（取歌词时要解密 QRC、
+要给网易云 eapi 请求算 `params`）。`lyrics-helper` 依赖前面全部 5 个。
 
-== 设计模式
+=== 各 crate 的外部依赖
 
-=== 门面模式 (Facade)
+[cols="1,3"]
+|===
+| Crate | 外部依赖
 
-`lyrics-helper` 是唯一的用户入口，re-export 所有子 crate 的公共 API：
+| `lyrics-core`
+| `serde` + `serde_json`（模型序列化、JSON 类型检测）、`regex`（行格式识别）、
+  `quick-xml`（TTML/QRC XML 的类型检测）、`ferrous-opencc`（繁简转换）
 
-[source,rust]
-----
-// lyrics-helper/src/lib.rs
-pub use lyrics_core::*;
-pub use lyrics_parsers as parsers;
-pub use lyrics_generators as generators;
-pub use lyrics_crypto as decrypter;
+| `lyrics-parsers`
+| `lyrics-core`、`serde` + `serde_json`、`regex`、`quick-xml`、`base64`
 
-#[cfg(feature = "search")]
-pub use lyrics_search as search;
-#[cfg(feature = "search")]
-pub use lyrics_search::error::SearchError;
-#[cfg(feature = "search")]
-pub use lyrics_search::searchers;
-#[cfg(feature = "search")]
-pub use lyrics_search::providers;
+| `lyrics-generators`
+| 只有 `lyrics-core`
 
-// 顶层便捷函数
-pub use lyrics_parsers::parsers::parse_lyrics as parse;
-pub use lyrics_parsers::parsers::parse_lyrics_auto as parse_auto;
-pub use lyrics_generators::generate_string;
+| `lyrics-crypto`
+| `lyrics-core`、`flate2`（zlib）、`base64`、`regex`、`quick-xml`、
+  `aes` + `md-5`（网易云 eapi 参数加密）
 
-pub use lyrics_crypto::decrypter::qrc::decrypter::decrypt_lyrics as decrypt_qrc;
-pub use lyrics_crypto::decrypter::krc::decrypter::decrypt_lyrics as decrypt_krc;
-----
+| `lyrics-search`
+| `lyrics-core`、`lyrics-crypto`、`serde` + `serde_json`、`regex`；
+  `search` feature 下额外引入 `reqwest`、`tokio`、`async-trait`、
+  `urlencoding`、`rand`、`base64`
 
-用户只需：
+| `lyrics-helper`
+| 以上全部（`lyrics-search` 可选）
+|===
 
-[source,bash]
-----
-cargo add lyrics-helper
-----
+[NOTE]
+====
+`lyrics-core` 并不是零依赖的纯模型层：类型检测需要 `regex` 与 `quick-xml`，
+繁简转换需要 `ferrous-opencc`（会带上 OpenCC 的词典数据）。
+只要解析/生成、不要类型检测与中文处理的话，目前没有更细的 feature 可关。
+====
+
+== 设计取向
+
+=== 门面模式
+
+`lyrics-helper` 是唯一推荐的用户入口，把 5 个子 crate 的 API 汇到一处：
 
 [source,rust]
 ----
 use lyrics_helper::*;
 ----
 
-=== Trait 抽象
+它做两件事：把子 crate 挂成模块（`parsers`、`generators`、`decrypter`、
+`search`、`searchers`、`providers`），以及把最常用的 5 个函数提到顶层
+（`parse`、`parse_auto`、`generate_string`、`decrypt_qrc`、`decrypt_krc`）。
+`lyrics_core::*` 是 glob re-export，所以 `LyricsData`、`LineInfo`、
+`LyricsRawTypes` 这些模型可以直接从 `lyrics_helper` 拿到。
 
-核心 trait 定义在 `lyrics-core/src/traits/`：
+=== trait 与自由函数并存
 
-* `LyricsParser` -- 解析器 trait，定义 `parse()` 与 `raw_type()`
-* `LyricsGenerator` -- 生成器 trait，定义 `generate()` 与 `lyrics_type()`
-* `LyricsDecrypter` -- 解密器 trait，定义 `decrypt()` 与 `decrypt_bytes()`
+`lyrics-core/src/traits/` 定义了三个 trait：
 
-trait 只定义统一接口；各格式的解析与生成目前以自由函数提供，由 `parsers::parse_lyrics()` 和 `generators::generate_string()` 统一调度。目前只有 KRC 解密器（`lyrics_crypto::decrypter::krc::decrypter::KrcDecrypter`）实现了 `LyricsDecrypter`。
+* `LyricsParser` -- `parse()` + `raw_type()`
+* `LyricsGenerator` -- `generate()` + `lyrics_type()`
+* `LyricsDecrypter` -- `decrypt()` + `decrypt_bytes()`
+
+它们描述的是统一接口，但*实际的解析与生成都以自由函数提供*，由
+`parsers::parse_lyrics()` 与 `generators::generate_string()` 按格式分发。
+目前全仓库只有 `KrcDecrypter` 一个类型实现了其中的 trait（`LyricsDecrypter`）。
+
+也就是说：trait 目前更像是给下游扩展预留的接口，而不是内部的调度机制。
+写代码时直接用自由函数即可。
 
 === 数据模型层次
 
 ----
-LyricsData (顶层容器)
-├── FileInfo (格式信息)
-│   ├── lyrics_type: LyricsTypes
-│   ├── sync_types: SyncTypes
-│   └── additional_info: AdditionalFileInfo
-├── lines: Vec<LineInfo> (歌词行)
-│   ├── Line (简单行)
-│   │   ├── text, start_time, end_time
-│   │   └── sub_line (子行/背景和声)
-│   ├── Syllable (音节行)
-│   │   ├── syllables: Vec<SyllableItem>
-│   │   └── sub_line
-│   ├── FullLine (完整行: 文本 + 翻译 + 拼音)
-│   └── FullSyllable (完整音节行: 音节 + 翻译 + 拼音)
-├── writers: Vec<String> (歌词作者)
-└── track_metadata: TrackMetadata (歌曲元数据)
-    ├── title, artist, album, duration_ms
-    ├── artists, album_artists (列表形式)
-    ├── isrc, language, spotify_id
-    └── spotify_uri()
+LyricsData
+├── file: Option<FileInfo>
+│   ├── lyrics_type: LyricsTypes      // 这份歌词来自什么格式
+│   ├── sync_types: SyncTypes         // 同步粒度
+│   └── additional_info: Option<AdditionalFileInfo>
+│                                     // General / Krc / Spotify 三种变体
+├── lines: Option<Vec<LineInfo>>
+│   ├── Line          { text, start_time, end_time, alignment, sub_line }
+│   ├── Syllable      { syllables, alignment, sub_line }
+│   ├── FullLine      { …Line 的全部 + translations, pronunciation }
+│   └── FullSyllable  { …Syllable 的全部 + translations, pronunciation }
+├── writers: Option<Vec<String>>
+└── track_metadata: Option<TrackMetadata>
+    ├── title / artist / album / album_artist / duration_ms
+    ├── artists / album_artists          // 列表形式，与单值形式并存
+    └── isrc / language / spotify_id
 ----
 
-=== Feature Gating
+四个 `LineInfo` 变体都带 `sub_line`（背景和声，可递归嵌套）与 `alignment`；
+`Full*` 两个变体额外带多语言翻译与拼音。音节行的 `syllables` 是
+`Vec<SyllableItem>`，其中单个元素可能是普通音节，也可能是同一单词内被合并的
+`FullSyllableInfo`——详见 link:API-Data-Structures[数据结构]。
 
-`lyrics-search` 的依赖通过 `search` feature 控制：
+=== 上游对照
 
-[source,toml]
-----
-# lyrics-search/Cargo.toml
-[features]
-default = ["search"]
-search = ["reqwest", "tokio", "async-trait", "urlencoding", "rand", "base64"]
-----
+本项目是 https://github.com/WXRIW/Lyricify-Lyrics-Helper[WXRIW/Lyricify-Lyrics-Helper]
+（C#）的 Rust 重写，多数模块逐函数对应，注释里常直接标注对应的 C# 类型或方法名。
+有意偏离上游的地方都会在文档注释里写明原因，目前主要有三处：
+
+* KRC 解密按 BOM 判定而不是无条件丢首字符（见 link:Decryption[歌词解密]）
+* `SyllableItem` 不实现 `PartialEq`（见 link:Migration-0.3[从 0.2 升级到 0.3]）
+* `FullSyllableInfo` 不缓存聚合值（见 link:Migration-0.3.2[从 0.3.1 升级到 0.3.2]）
+
+== Feature 开关
+
+搜索能力由 `search` feature 控制，默认开启：
 
 [source,toml]
 ----
@@ -140,7 +166,9 @@ default = ["search"]
 search = ["lyrics-search"]
 ----
 
-离线模式：
+关掉之后 `lyrics-search` 编译为空 crate（它的三个模块整体带
+`#[cfg(feature = "search")]`），`lyrics-helper` 也不再 re-export
+`search` / `searchers` / `providers` / `SearchError`：
 
 [source,bash]
 ----
@@ -149,6 +177,6 @@ cargo add lyrics-helper --no-default-features
 
 == 相关页面
 
-* link:API-Reference[API-Reference] -- API 详情
-* link:Getting-Started[Getting-Started] -- 快速上手
-* link:Helpers[Helpers] -- 辅助工具模块
+* link:API-Reference[API 概览] -- 公开 API 总览
+* link:API-Data-Structures[数据结构] -- 模型细节
+* link:Development[开发与构建] -- 在本仓库上改代码

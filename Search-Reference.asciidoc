@@ -1,4 +1,4 @@
-= Search Reference
+= 搜索类型与高级函数
 
 搜索模块的类型定义和高级函数。
 
@@ -263,5 +263,5 @@ pub fn compare_track(
 
 == 相关页面
 
-* link:Search[Search] -- 搜索功能概览
-* link:API-Data-Structures[API-Data-Structures] -- TrackMetadata 详解
+* link:Search[搜索功能] -- 搜索功能概览
+* link:API-Data-Structures[数据结构] -- TrackMetadata 详解

@@ -1,4 +1,4 @@
-= Decryption
+= 歌词解密
 
 歌词解密功能用于处理 QRC（QQ 音乐）和 KRC（酷狗音乐）的加密歌词。`decrypt_qrc()` 与 `decrypt_krc()` 都返回 `Option<String>`，解密失败（编码非法、解压失败等）时得到 `None`。
 
@@ -109,6 +109,6 @@ QRC 的十六进制解码与 3DES 实现都在 crate 内部完成，未使用外
 
 == 相关页面
 
-* link:API-Reference[API-Reference] -- 解密 API 说明
-* link:Supported-Formats[Supported-Formats] -- 格式详情
-* link:Examples[Examples] -- 解密示例
+* link:API-Reference[API 概览] -- 解密 API 说明
+* link:Supported-Formats[支持的格式] -- 格式详情
+* link:Examples[使用示例] -- 解密示例

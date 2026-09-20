@@ -57,7 +57,7 @@ fn main() {
 
 === 入门
 * link:Getting-Started[快速开始] -- 安装与基本用法
-* link:Supported-Formats[支持格式] -- 歌词格式详解
+* link:Supported-Formats[支持的格式] -- 歌词格式详解
 
 === 版本升级
 * link:Migration-0.3.2[从 0.3.1 升级到 0.3.2] -- 缓存移除、LRCLIB 结构合并、KRC 解密修复
@@ -66,13 +66,13 @@ fn main() {
 
 === API
 * link:API-Reference[API 概览] -- 顶层函数总览
-* link:API-Functions[解析/生成/解密] -- 函数详解
+* link:API-Functions[解析 / 生成 / 解密] -- 函数详解
 * link:API-Data-Structures[数据结构] -- LyricsData, LineInfo, SyllableItem, TrackMetadata
-* link:API-Enums[枚举类型] -- LyricsRawTypes, LyricsTypes, SyncTypes
+* link:API-Enums[枚举类型] -- LyricsRawTypes, LyricsTypes, SyncTypes, LyricsAlignment
 
 === 功能
 * link:Search[搜索功能] -- 搜索歌曲与获取歌词
-* link:Search-Reference[搜索参考] -- 类型、匹配度、高级函数
+* link:Search-Reference[搜索类型与高级函数] -- 类型、匹配度、高级函数
 * link:Decryption[歌词解密] -- QRC/KRC 解密
 * link:Helpers[辅助工具] -- 类型检测、时间偏移、中文处理
 

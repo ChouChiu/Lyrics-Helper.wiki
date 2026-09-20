@@ -1,10 +1,12 @@
-= API Reference
+= API 概览
 
-所有 API 通过 `lyrics-helper` 门面 crate 暴露，使用 `use lyrics_helper::*` 即可访问。
+全部 API 都通过门面 crate `lyrics-helper` 暴露，`use lyrics_helper::*;` 即可。
 
-== 顶层函数
+== 顶层便捷函数
 
-[cols="1,3"]
+最常用的五个函数被提到了顶层：
+
+[cols="2,3"]
 |===
 | 函数 | 说明
 
@@ -12,26 +14,86 @@
 | 自动检测格式并解析
 
 | `parse(input: &str, raw_type: LyricsRawTypes) -> Option<LyricsData>`
-| 指定格式解析
+| 按指定格式解析
 
 | `generate_string(data: &LyricsData, lyrics_type: LyricsTypes) -> Option<String>`
-| 生成指定格式字符串
+| 生成指定格式的文本
 
 | `decrypt_qrc(encrypted: &str) -> Option<String>`
-| 解密 QRC 加密歌词
+| 解密 QQ 音乐 QRC 密文（十六进制）
 
 | `decrypt_krc(encrypted: &str) -> Option<String>`
-| 解密 KRC 加密歌词
+| 解密酷狗 KRC 密文（Base64）
 |===
 
-== API 子页面
+这五个都用 `Option` 表示失败，不会 panic。返回 `None` 的含义各不相同，
+详见 link:API-Functions[解析 / 生成 / 解密]。
 
-* link:API-Functions[API-Functions] -- 解析、生成、解密函数详解
-* link:API-Data-Structures[API-Data-Structures] -- 核心数据结构（LyricsData, LineInfo, SyllableItem, TrackMetadata）
-* link:API-Enums[API-Enums] -- 枚举类型（LyricsRawTypes, LyricsTypes, SyncTypes）
+== 模块地图
 
-== 相关页面
+门面把各子 crate 挂在下面这些路径上：
 
-* link:Getting-Started[Getting-Started] -- 基本用法
-* link:Examples[Examples] -- 完整示例代码
-* link:Supported-Formats[Supported-Formats] -- 格式详情
+[cols="2,3"]
+|===
+| 路径 | 内容
+
+| `lyrics_helper::{LyricsData, LineInfo, SyllableItem, …}`
+| `lyrics-core` 的模型与枚举（glob re-export，直接在顶层）
+
+| `lyrics_helper::helpers::*`
+| 类型检测、字符串/时间/中文工具、歌词优化 -- 见 link:Helpers[辅助工具]
+
+| `lyrics_helper::traits::*`
+| `LyricsParser` / `LyricsGenerator` / `LyricsDecrypter`
+
+| `lyrics_helper::parsers::*`
+| 每种格式的解析器模块（`lrc_parser`、`qrc_parser`、`ttml_parser` …）
+
+| `lyrics_helper::generators::*`
+| 每种格式的生成器模块，以及带选项的 `generate_with_options`
+
+| `lyrics_helper::decrypter::*`
+| QRC/KRC 解密、QRC XML 清洗、网易云 eapi 参数加密
+
+| `lyrics_helper::searchers::*` ^[search]^
+| `Searcher` trait、8 个平台实现、匹配度计算与高级搜索函数
+
+| `lyrics_helper::providers::web::*` ^[search]^
+| 各平台的 HTTP 客户端（搜索、取歌词）
+
+| `lyrics_helper::SearchError` ^[search]^
+| 搜索层唯一的错误类型
+|===
+
+^[search]^ 需要 `search` feature（默认开启）。
+
+== 按任务索引
+
+[cols="2,3"]
+|===
+| 我想…… | 看这里
+
+| 解析一段歌词文本
+| link:Getting-Started[快速开始]、link:API-Functions[解析 / 生成 / 解密]
+
+| 知道某个字段/方法是什么
+| link:API-Data-Structures[数据结构]、link:API-Enums[枚举类型]
+
+| 搞清楚哪种格式能转成哪种
+| link:Supported-Formats[支持的格式] 的转换矩阵
+
+| 从平台搜歌并拿歌词
+| link:Search[搜索功能]、link:Search-Reference[搜索类型与高级函数]
+
+| 解密 QRC / KRC
+| link:Decryption[歌词解密]
+
+| 做繁简转换、时间偏移、歌词优化
+| link:Helpers[辅助工具]
+
+| 看完整的可运行代码
+| link:Examples[使用示例]
+
+| 升级版本
+| link:Migration-0.3.2[从 0.3.1 升级到 0.3.2]、link:Migration-0.3[从 0.2 升级到 0.3]、link:Migration-0.2[从 0.1 升级到 0.2]
+|===

@@ -1,4 +1,4 @@
-= Search
+= 搜索功能
 
 搜索功能支持在多个音乐平台上搜索歌曲并获取歌词。
 
@@ -97,7 +97,7 @@ async fn main() {
 ----
 
 `Ok(None)` 表示搜索请求成功但没有结果；请求失败（网络不通、被限流、命中 captcha 等）
-一律是 `Err`，错误类型见 link:Search-Reference[Search-Reference] 的 `SearchError` 一节。
+一律是 `Err`，错误类型见 link:Search-Reference[搜索类型与高级函数] 的 `SearchError` 一节。
 
 === 多平台搜索
 
@@ -183,9 +183,9 @@ NOTE: 搜索示例需要网络连接。
 
 == 子页面
 
-* link:Search-Reference[Search-Reference] -- 搜索类型、匹配度、高级搜索函数
+* link:Search-Reference[搜索类型与高级函数] -- 搜索类型、匹配度、高级搜索函数
 
 == 相关页面
 
-* link:API-Reference[API-Reference] -- 完整 API
-* link:Getting-Started[Getting-Started] -- 快速上手
+* link:API-Reference[API 概览] -- 完整 API
+* link:Getting-Started[快速开始] -- 快速上手

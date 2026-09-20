@@ -284,5 +284,5 @@ assert!(a.start_time() == b.start_time() && a.end_time() == b.end_time());
 == 相关页面
 
 * link:Migration-0.2[从 0.1 升级到 0.2] -- 上一版迁移说明
-* link:Search-Reference[Search-Reference] -- `Searcher` trait 与高级搜索函数
-* link:API-Data-Structures[API-Data-Structures] -- `SyllableItem` 等数据结构
+* link:Search-Reference[搜索类型与高级函数] -- `Searcher` trait 与高级搜索函数
+* link:API-Data-Structures[数据结构] -- `SyllableItem` 等数据结构

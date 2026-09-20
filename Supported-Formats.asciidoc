@@ -1,4 +1,4 @@
-= Supported Formats
+= 支持的格式
 
 == 解析格式
 
@@ -117,7 +117,7 @@ QQ 音乐逐字歌词格式：行头给出整行的开始时间与时长，其�
 * 同步类型：`SyllableSynced`
 * 行头格式：`[开始时间ms,行时长ms]`
 * 音节格式：`文本(开始时间ms,时长ms)`，时间为绝对毫秒（与行头同一时间轴，不是相对行首的偏移）
-* 从 QQ 接口取到的是加密串，需 `decrypt_qrc()` 解密（详见 link:Decryption[Decryption]）
+* 从 QQ 接口取到的是加密串，需 `decrypt_qrc()` 解密（详见 link:Decryption[歌词解密]）
 
 === KRC
 
@@ -127,7 +127,7 @@ QQ 音乐逐字歌词格式：行头给出整行的开始时间与时长，其�
 * 需通过 `decrypt_krc()` 解密后才能解析
 * 解密流程：Base64 解码 → 跳过前 4 字节魔数头（`krc1`）→ 与固定密钥逐字节异或 → zlib 解压 → 去掉正文开头的 UTF-8 BOM
 * 密钥是 `lyrics-crypto` 内的固定常量，不随文件携带
-* 详见 link:Decryption[Decryption]
+* 详见 link:Decryption[歌词解密]
 
 === YRC
 
@@ -224,6 +224,6 @@ Lyricify 专用的逐行格式。
 
 == 相关页面
 
-* link:API-Reference[API-Reference] -- 解析和生成 API
-* link:Decryption[Decryption] -- 解密功能详情
-* link:Examples[Examples] -- 格式转换示例
+* link:API-Reference[API 概览] -- 解析和生成 API
+* link:Decryption[歌词解密] -- 解密功能详情
+* link:Examples[使用示例] -- 格式转换示例

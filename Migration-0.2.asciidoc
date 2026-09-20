@@ -143,5 +143,5 @@ assert_eq!(item.text(), "新文本lo");
 
 == 相关页面
 
-* link:API-Data-Structures[API-Data-Structures] -- `SyllableItem` 与 `FullSyllableInfo` 完整说明
-* link:Helpers[Helpers] -- 辅助工具与优化器
+* link:API-Data-Structures[数据结构] -- `SyllableItem` 与 `FullSyllableInfo` 完整说明
+* link:Helpers[辅助工具] -- 辅助工具与优化器

@@ -1,4 +1,4 @@
-= Helpers
+= 辅助工具
 
 `lyrics-core` 提供了一组辅助工具模块，用于歌词处理中的常见操作。所有 helper 通过 `lyrics_helper::helpers` 访问。
 
@@ -339,5 +339,5 @@ pub fn max_opt(a: Option<i32>, b: Option<i32>) -> Option<i32>
 
 == 相关页面
 
-* link:API-Reference[API-Reference] -- 核心 API
-* link:Examples[Examples] -- 使用示例
+* link:API-Reference[API 概览] -- 核心 API
+* link:Examples[使用示例] -- 使用示例

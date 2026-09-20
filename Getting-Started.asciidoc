@@ -1,4 +1,4 @@
-= Getting Started
+= 快速开始
 
 == 安装
 
@@ -159,8 +159,8 @@ cargo run --example demo -- decrypt-krc encrypted.krc
 
 == 下一步
 
-* link:Supported-Formats[Supported-Formats] -- 了解支持的歌词格式
-* link:API-Reference[API-Reference] -- 查看完整 API
-* link:Search[Search] -- 使用搜索功能
-* link:Decryption[Decryption] -- 歌词解密
-* link:Helpers[Helpers] -- 辅助工具
+* link:Supported-Formats[支持的格式] -- 了解支持的歌词格式
+* link:API-Reference[API 概览] -- 查看完整 API
+* link:Search[搜索功能] -- 使用搜索功能
+* link:Decryption[歌词解密] -- 歌词解密
+* link:Helpers[辅助工具] -- 辅助工具

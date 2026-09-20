@@ -60,7 +60,7 @@ fn main() {
 * link:Supported-Formats[支持的格式] -- 歌词格式详解
 
 === 版本升级
-* link:Migration-0.3.2[从 0.3.1 升级到 0.3.2] -- 缓存移除、LRCLIB 结构合并、KRC 解密修复
+* link:Migration-0.4[从 0.3 升级到 0.4] -- 缓存移除、LRCLIB 结构合并、KRC 解密修复
 * link:Migration-0.3[从 0.2 升级到 0.3] -- 搜索层错误契约、`SyllableItem` 相等语义
 * link:Migration-0.2[从 0.1 升级到 0.2] -- 音节模型变更
 

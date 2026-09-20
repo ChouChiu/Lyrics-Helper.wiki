@@ -1,13 +1,31 @@
-= 从 0.3.1 升级到 0.3.2
+= 从 0.3 升级到 0.4
 
-0.3.2 是一次以「去重复、去过度防御」为主的整理，只带来三处破坏性改动，
+0.4.0 是一次以「去重复、去过度防御」为主的整理，只带来三处破坏性改动，
 多数项目只需要删掉几行代码。另外修复了一个让 KRC 解密完全不可用的 bug。
+
+== 依赖写法
+
+六个 crate 统一为 `0.4.0`。因为升的是 minor 位，写作 `"0.3"` 的依赖*不会*被
+自动升上来，需要显式改：
+
+[source,toml]
+----
+[dependencies]
+lyrics-helper = "0.4"
+----
+
+仅需离线解析时禁用默认 feature：
+
+[source,toml]
+----
+lyrics-helper = { version = "0.4", default-features = false }
+----
 
 == `FullSyllableInfo` 不再缓存聚合值
 
 `FullSyllableInfo` 过去用 `RefCell`/`Cell` 缓存拼接文本与首尾时间，改完子音节
 必须调用 `refresh_properties()` 让缓存失效。但 `sub_items` 是公开字段，任何直接
-赋值都会绕过这个约定，缓存本身就是个坑。0.3.2 改为每次由 `sub_items` 即时推导。
+赋值都会绕过这个约定，缓存本身就是个坑。0.4.0 改为每次由 `sub_items` 即时推导。
 
 [IMPORTANT]
 ====
@@ -26,7 +44,7 @@ let mut item = SyllableItem::from(FullSyllableInfo::new(vec![
 
 if let Some(full) = item.as_full_mut() {
     full.sub_items_mut()[0].text = "新文本".to_string();
-    // 0.3.1 及以前：这里还需要 full.refresh_properties();
+    // 0.3 及以前：这里还需要 full.refresh_properties();
 }
 
 assert_eq!(item.text(), "新文本lo");
@@ -88,11 +106,11 @@ async fn main() {
 
 == KRC 解密修复（行为变化）
 
-0.3.1 及以前，KRC 解压后无条件丢掉首**字节**。真实的 KRC 正文带 UTF-8 BOM
+0.3 及以前，KRC 解压后无条件丢掉首**字节**。真实的 KRC 正文带 UTF-8 BOM
 （`EF BB BF`），丢掉首字节后剩下的 `BB BF` 使整段不是合法 UTF-8，于是
 `decrypt_krc()` 一路返回 `None`——KRC 解密实际上完全不可用。
 
-0.3.2 改为只在确实匹配到 BOM 时去掉这 3 个字节：
+0.4.0 改为只在确实匹配到 BOM 时去掉这 3 个字节：
 
 * 正文带 BOM：现在能正常解出歌词（此前返回 `None`）；
 * 正文不带 BOM：首字符不再被吃掉（此前 `[ti:...]` 会变成 `ti:...]`）；

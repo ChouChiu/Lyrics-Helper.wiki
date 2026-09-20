@@ -152,7 +152,7 @@ LyricsData
 
 * KRC 解密按 BOM 判定而不是无条件丢首字符（见 link:Decryption[歌词解密]）
 * `SyllableItem` 不实现 `PartialEq`（见 link:Migration-0.3[从 0.2 升级到 0.3]）
-* `FullSyllableInfo` 不缓存聚合值（见 link:Migration-0.3.2[从 0.3.1 升级到 0.3.2]）
+* `FullSyllableInfo` 不缓存聚合值（见 link:Migration-0.4[从 0.3 升级到 0.4]）
 
 == Feature 开关
 

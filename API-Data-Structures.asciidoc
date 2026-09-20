@@ -156,7 +156,7 @@ pub enum LineInfo {
 | 子行（背景和声）
 
 | `sub_line_mut() -> Option<&mut LineInfo>`
-| 子行的可变引用（0.3.2 新增）
+| 子行的可变引用（0.4.0 新增）
 
 | `set_sub_line(Option<Box<LineInfo>>)`
 | 设置子行
@@ -323,10 +323,10 @@ pub struct FullSyllableInfo {
 
 [NOTE]
 ====
-0.3.2 之前这些值是带缓存的，就地修改后必须调用 `refresh_properties()` 让缓存失效。
+0.4.0 之前这些值是带缓存的，就地修改后必须调用 `refresh_properties()` 让缓存失效。
 `sub_items` 本身是公开字段，绕过缓存太容易，该缓存已连同 `refresh_properties()`
 一起移除；副作用是本类型不再含内部可变性，`LyricsData` 整体变为 `Sync`。
-详见 link:Migration-0.3.2[从 0.3.1 升级到 0.3.2]。
+详见 link:Migration-0.4[从 0.3 升级到 0.4]。
 ====
 
 === 模块级辅助函数

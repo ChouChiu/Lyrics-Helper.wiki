@@ -39,15 +39,24 @@ fn main() {
 
 == KRC 解密
 
-KRC 文件内容是一个 Base64 字符串。解密流程为：Base64 解码 → 跳过开头的 4 字节魔数头 → 与 16 字节密钥逐字节循环 XOR → zlib 解压 → 去掉首字节 → UTF-8 解码。`decrypt_krc()` 接受该 Base64 字符串（即 KRC 文件内容），返回解密后的文本。
+KRC 文件内容是一个 Base64 字符串。解密流程为：Base64 解码 → 跳过开头的 4 字节魔数头（`krc1`）→ 与 16 字节密钥逐字节循环 XOR → zlib 解压 → 去掉正文开头的 UTF-8 BOM → UTF-8 解码。`decrypt_krc()` 接受该 Base64 字符串（即 KRC 文件内容），返回解密后的文本。
+
+[NOTE]
+====
+酷狗以 `charset=utf8` 下发 KRC，解压后的正文带 UTF-8 BOM（`EF BB BF`）。
+上游 C# 写作 `Encoding.UTF8.GetString(...)[1..]`——先解码成字符串再丢掉第一个*字符*，
+在有 BOM 时正好等于去掉 BOM。本库只在确实匹配到 `EF BB BF` 时才去掉这 3 个字节：
+按字节丢首字节会把 BOM 截成 `BB BF`，整段正文随即不是合法 UTF-8；
+而正文万一没有 BOM，无条件丢弃又会吃掉歌词的第一个字符。
+====
 
 [source,rust]
 ----
 use lyrics_helper::decrypt_krc;
 
 fn main() {
-    // 一段真实的 KRC 文件内容（Base64，开头 4 字节为魔数头）
-    let krc_content = "ZW5jATjbRP1lOPQHXXKcXljGDS1LHs1b4rMxn58btWWOJJCF79wYmBOoq7odqXZ/ftLmaPxG7ZQUJK5dnqpFhFC3c7hs2r6JhXFxyQQnrw==";
+    // 一段 KRC 文件内容（Base64；开头 4 字节魔数 krc1，正文带 UTF-8 BOM）
+    let krc_content = "a3JjMTidGsglTQAO96N6R6CsQj70xu/m37M169y3v7RPU+Do3QAL+VO6caa00kJo1dGLHMwLQP1Sv7SlsM90FOeOblfHU2Y=";
     match decrypt_krc(krc_content) {
         Some(decrypted) => println!("解密结果:\n{}", decrypted),
         None => println!("解密失败"),
@@ -62,7 +71,7 @@ fn main() {
 use lyrics_helper::{decrypt_krc, parse, LyricsRawTypes};
 
 fn main() {
-    let krc_content = "ZW5jATjbRP1lOPQHXXKcXljGDS1LHs1b4rMxn58btWWOJJCF79wYmBOoq7odqXZ/ftLmaPxG7ZQUJK5dnqpFhFC3c7hs2r6JhXFxyQQnrw==";
+    let krc_content = "a3JjMTidGsglTQAO96N6R6CsQj70xu/m37M169y3v7RPU+Do3QAL+VO6caa00kJo1dGLHMwLQP1Sv7SlsM90FOeOblfHU2Y=";
     if let Some(decrypted) = decrypt_krc(krc_content) {
         let data = parse(&decrypted, LyricsRawTypes::Krc).unwrap();
         println!("解析到 {} 行歌词", data.lines.as_ref().map_or(0, |l| l.len()));
@@ -70,7 +79,7 @@ fn main() {
 }
 ----
 
-上面两个示例解出的都是同一段两行 KRC 歌词；密文同样按 `lyrics-crypto` 的解密流程逆向生成。
+上面两个示例解出的都是同一段两行 KRC 歌词；密文按真实 KRC 的结构（`krc1` 魔数 + 带 BOM 的正文）逆向生成，可以直接粘贴运行。
 
 如果手上是 KRC 文件的原始字节而不是 Base64 文本，用 `lyrics_helper::decrypter::decrypter::krc::decrypter::decrypt_lyrics_from_file(&bytes)`。
 

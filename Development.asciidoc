@@ -1,0 +1,81 @@
+= 开发与构建
+
+面向在本仓库上改代码的人。只想用这个库的话，看 link:Getting-Started[快速开始] 就够了。
+
+== 环境要求
+
+* Rust 1.85+（项目使用 2024 edition）
+* 仓库内没有 `rust-toolchain.toml`，用你默认的 stable 工具链即可
+* 没有 `rustfmt.toml` / `clippy.toml`，一律使用 Rust 默认规则
+
+== 常用命令
+
+所有命令都在 workspace 根目录执行，不要在子 crate 目录里跑：
+
+[source,bash]
+----
+cargo build                      # 构建全部 crate
+cargo test                       # 运行全部测试
+cargo test -p lyrics-helper      # 只跑门面 crate 的测试
+cargo test test_parse_lrc        # 按名字跑单个测试
+cargo clippy --all-targets       # lint
+cargo fmt                        # 格式化
+cargo doc --no-deps              # 生成文档（别名：cargo doc-local）
+----
+
+`cargo doc-local` 等价于 `cargo doc --no-deps --open`，定义在 `.cargo/config.toml`。
+
+== 离线构建
+
+搜索功能由 `search` feature 控制（默认开启），它会引入 `reqwest` 与 `tokio`。
+只做解析/生成/解密时可以整个关掉：
+
+[source,bash]
+----
+cargo build --workspace --no-default-features
+cargo clippy --workspace --no-default-features
+----
+
+关掉之后 `lyrics-search` 编译为空 crate，`lyrics-helper` 也不再 re-export
+`search` / `searchers` / `providers` / `SearchError`。改动搜索层时，两种 feature
+组合都要过一遍。
+
+== 运行示例
+
+示例位于 `lyrics-helper/examples/`，从 workspace 根目录运行：
+
+[source,bash]
+----
+cargo run --example demo -- parsers-demo
+cargo run --example demo -- generators-demo
+cargo run --example demo -- parse lyrics-helper/tests/test_data/LrcDemo.txt lrc
+cargo run --example demo -- generate lyrics-helper/tests/test_data/QrcDemo.txt qrc lrc
+
+# 以下两个需要网络
+cargo run --example search_test
+cargo run --example search_lyrics_test
+----
+
+== 测试
+
+* 集成测试在 `lyrics-helper/tests/parser_tests.rs`，覆盖全部解析器、生成器与解密器
+* 测试数据在 `lyrics-helper/tests/test_data/`，每种格式一个示例文件
+* 测试用相对路径（`tests/test_data/*.txt`）读取 fixture——Cargo 跑测试时会把
+  工作目录设为该 crate 根目录，所以从 workspace 根目录执行 `cargo test` 也能正确解析
+* dev-dependency 只有 `pretty_assertions`，用于可读的断言 diff
+
+单元测试与被测代码同文件（`#[cfg(test)] mod tests`），这是本仓库的惯例。
+
+== 上游对照
+
+本项目是 https://github.com/WXRIW/Lyricify-Lyrics-Helper[WXRIW/Lyricify-Lyrics-Helper]
+（C#）的 Rust 重写，多数模块是逐函数移植。改动这些模块时：
+
+* 行为以上游为准，注释里习惯标注对应的 C# 类型/方法名
+* 有意偏离上游的地方要在文档注释里写清楚原因（例如 KRC 的 BOM 处理、
+  `SyllableItem` 不实现 `PartialEq`）
+
+== 相关页面
+
+* link:Architecture[项目架构] -- crate 划分与依赖关系
+* link:API-Reference[API 概览] -- 公开 API 总览

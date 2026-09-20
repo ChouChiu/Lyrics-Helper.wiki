@@ -125,7 +125,7 @@ QQ 音乐逐字歌词格式：行头给出整行的开始时间与时长，其�
 
 * 同步类型：`SyllableSynced`
 * 需通过 `decrypt_krc()` 解密后才能解析
-* 解密流程：Base64 解码 → 跳过前 4 字节魔数头 → 与固定密钥逐字节异或 → zlib 解压 → 去掉解压结果的首字节
+* 解密流程：Base64 解码 → 跳过前 4 字节魔数头（`krc1`）→ 与固定密钥逐字节异或 → zlib 解压 → 去掉正文开头的 UTF-8 BOM
 * 密钥是 `lyrics-crypto` 内的固定常量，不随文件携带
 * 详见 link:Decryption[Decryption]
 

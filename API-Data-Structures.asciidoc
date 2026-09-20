@@ -205,24 +205,18 @@ pub enum SyllableItem {
 ----
 pub struct FullSyllableInfo {
     pub sub_items: Vec<SyllableInfo>,
-    // 聚合文本与首尾时间由子项推导并缓存，下列字段为私有缓存
-    #[serde(skip)]
-    cached_text: RefCell<Option<String>>,
-    #[serde(skip)]
-    cached_start_time: Cell<Option<i32>>,
-    #[serde(skip)]
-    cached_end_time: Cell<Option<i32>>,
 }
 ----
 
-聚合属性 `text()`、`start_time()`、`end_time()`、`duration()` 由 `sub_items`
-推导并带缓存。
+聚合属性 `text()`、`start_time()`、`end_time()`、`duration()` 每次都由 `sub_items`
+即时推导，怎么改子音节都不会读到过期结果。
 
-[WARNING]
+[NOTE]
 ====
-通过 `sub_items_mut()` 就地修改子音节后，必须调用 `refresh_properties()`
-让缓存失效，否则 `text()` 等会返回修改前的结果。用 `set_sub_items()` 或
-`extend_sub_items()` 修改则会自动刷新。
+0.3.2 之前这些值是带缓存的，就地修改后必须调用 `refresh_properties()` 让缓存失效。
+`sub_items` 本身是公开字段，绕过缓存太容易，该缓存已连同 `refresh_properties()`
+一起移除；副作用是本类型不再含内部可变性，`LyricsData` 整体变为 `Sync`。
+详见 link:Migration-0.3.2[从 0.3.1 升级到 0.3.2]。
 ====
 
 === 模块级辅助函数

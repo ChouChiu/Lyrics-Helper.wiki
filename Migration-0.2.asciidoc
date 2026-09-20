@@ -100,8 +100,7 @@ let line = LineInfo::new_syllable(to_syllable_items(syllables));
 
 === 就地修改合并音节
 
-通过 `sub_items_mut()` 改完子音节后，必须调用 `refresh_properties()`
-让缓存的聚合文本与时间失效：
+通过 `sub_items_mut()` 可以就地改子音节，聚合文本与时间随之变化：
 
 [source,rust]
 ----
@@ -116,14 +115,17 @@ assert_eq!(item.text(), "Hello");
 
 if let Some(full) = item.as_full_mut() {
     full.sub_items_mut()[0].text = "新文本".to_string();
-    full.refresh_properties();
 }
 
-// 刷新后缓存失效，聚合文本才会跟着变
 assert_eq!(item.text(), "新文本lo");
 ----
 
-用 `set_sub_items()` 或 `extend_sub_items()` 修改则会自动刷新。
+[NOTE]
+====
+0.2/0.3.0/0.3.1 里聚合值是带缓存的，上面这段改完必须再调一次 `refresh_properties()`。
+0.3.2 移除了该缓存与这个方法，聚合值改为每次即时推导，所以这里不再需要任何失效操作。
+详见 link:Migration-0.3.2[从 0.3.1 升级到 0.3.2]。
+====
 
 == 类型检测行为变化
 

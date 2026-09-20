@@ -274,7 +274,7 @@ fn main() {
     }
 
     // 解密 KRC 并解析（Base64 字符串，内容是整个 KRC 文件）
-    let krc_encrypted = "ZW5jATjbRP1lOPQHXXKcXljGDS1LHs1b4rMxn58btWWOJJCF79wYmBOoq7odqXZ/ftLmaPxG7ZQUJK5dnqpFhFC3c7hs2r6JhXFxyQQnrw==";
+    let krc_encrypted = "a3JjMTidGsglTQAO96N6R6CsQj70xu/m37M169y3v7RPU+Do3QAL+VO6caa00kJo1dGLHMwLQP1Sv7SlsM90FOeOblfHU2Y=";
     if let Some(decrypted) = decrypt_krc(krc_encrypted) {
         let data = parse(&decrypted, LyricsRawTypes::Krc).unwrap();
         println!("KRC: {} 行歌词", data.lines.as_ref().map_or(0, |l| l.len()));

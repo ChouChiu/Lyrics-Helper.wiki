@@ -59,6 +59,11 @@ fn main() {
 * link:Getting-Started[快速开始] -- 安装与基本用法
 * link:Supported-Formats[支持格式] -- 歌词格式详解
 
+=== 版本升级
+* link:Migration-0.3.2[从 0.3.1 升级到 0.3.2] -- 缓存移除、LRCLIB 结构合并、KRC 解密修复
+* link:Migration-0.3[从 0.2 升级到 0.3] -- 搜索层错误契约、`SyllableItem` 相等语义
+* link:Migration-0.2[从 0.1 升级到 0.2] -- 音节模型变更
+
 === API
 * link:API-Reference[API 概览] -- 顶层函数总览
 * link:API-Functions[解析/生成/解密] -- 函数详解
@@ -74,6 +79,7 @@ fn main() {
 === 参考
 * link:Examples[使用示例] -- 完整代码示例
 * link:Architecture[项目架构] -- crate 结构与设计模式
+* link:Development[开发与构建] -- 构建、测试、lint
 
 == 项目信息
 

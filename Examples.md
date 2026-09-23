@@ -1,13 +1,12 @@
-= 使用示例
+# 使用示例
 
 全部示例代码均内嵌测试数据，可直接复制运行。
 
-== 解析与数据读取
+## 解析与数据读取
 
-=== 自动识别并解析
+### 自动识别并解析
 
-[source,rust]
-----
+```rust
 use lyrics_helper::parse_auto;
 
 fn main() {
@@ -20,12 +19,11 @@ fn main() {
         }
     }
 }
-----
+```
 
-=== 读取元数据与时间戳
+### 读取元数据与时间戳
 
-[source,rust]
-----
+```rust
 use lyrics_helper::{parse, LyricsRawTypes};
 
 fn main() {
@@ -43,12 +41,11 @@ fn main() {
         }
     }
 }
-----
+```
 
-=== 遍历逐字音节时间
+### 遍历逐字音节时间
 
-[source,rust]
-----
+```rust
 use lyrics_helper::models::LineInfo;
 use lyrics_helper::{parse, LyricsRawTypes};
 
@@ -67,12 +64,11 @@ fn main() {
         }
     }
 }
-----
+```
 
-=== 读取翻译、注音与背景和声子行
+### 读取翻译、注音与背景和声子行
 
-[source,rust]
-----
+```rust
 use lyrics_helper::{parse, LyricsRawTypes};
 
 fn main() {
@@ -110,16 +106,15 @@ fn main() {
         println!("子行内容: {}", sub.text_from_any());
     }
 }
-----
+```
 
-== 格式转换
+## 格式转换
 
-=== 逐字格式互转
+### 逐字格式互转
 
 QRC、KRC、YRC 与 Lyricify Syllable 之间可以互相转换，音节级时间轴完整保留：
 
-[source,rust]
-----
+```rust
 use lyrics_helper::{generate_string, parse, LyricsRawTypes, LyricsTypes};
 
 fn main() {
@@ -133,12 +128,11 @@ fn main() {
     let yrc = generate_string(&data, LyricsTypes::Yrc).unwrap();
     println!("--- YRC ---\n{yrc}");
 }
-----
+```
 
-=== 逐字降级为逐行 LRC
+### 逐字降级为逐行 LRC
 
-[source,rust]
-----
+```rust
 use lyrics_helper::{generate_string, parse, LyricsRawTypes, LyricsTypes};
 
 fn main() {
@@ -150,12 +144,11 @@ fn main() {
     let lrc = generate_string(&data, LyricsTypes::Lrc).unwrap();
     println!("{lrc}");
 }
-----
+```
 
-== 歌词解密
+## 歌词解密
 
-[source,rust]
-----
+```rust
 use lyrics_helper::{decrypt_krc, decrypt_qrc, parse, LyricsRawTypes};
 
 fn main() {
@@ -176,14 +169,13 @@ fn main() {
         println!("KRC 解密成功: {} 行", data.lines.as_ref().unwrap().len());
     }
 }
-----
+```
 
-== 时间偏移与跨文档对齐
+## 时间偏移与跨文档对齐
 
-=== 调整时间戳
+### 调整时间戳
 
-[source,rust]
-----
+```rust
 use lyrics_helper::helpers::offset_helper::add_offset;
 use lyrics_helper::{generate_string, parse, LyricsRawTypes, LyricsTypes};
 
@@ -199,14 +191,13 @@ fn main() {
     let output = generate_string(&data, LyricsTypes::Lrc).unwrap();
     println!("{output}");
 }
-----
+```
 
-=== 跨文档逐词时间对齐
+### 跨文档逐词时间对齐
 
 将逐词文档（如 YRC）的时间迁移到排版规范的逐行歌词上：
 
-[source,rust]
-----
+```rust
 use lyrics_helper::helpers::word_timing::apply_word_timings;
 use lyrics_helper::{LineInfo, SyllableInfo};
 
@@ -229,4 +220,4 @@ fn main() {
     assert!(text_lines[0].is_syllable());
     assert_eq!(text_lines[0].text_from_any(), "Ugh, you're a monster");
 }
-----
+```

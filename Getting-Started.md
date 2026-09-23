@@ -1,27 +1,24 @@
-= 快速开始
+# 快速开始
 
-== 安装
+## 安装
 
-[source,bash]
-----
+```bash
 cargo add lyrics-helper
-----
+```
 
 离线使用（不包含 `lyrics-search`，无网络依赖）：
 
-[source,bash]
-----
+```bash
 cargo add lyrics-helper --no-default-features
-----
+```
 
-== 基本用法
+## 基本用法
 
-=== 自动识别格式并解析
+### 自动识别格式并解析
 
 `parse_auto()` 会先识别文本格式，再解析为统一的 `LyricsData` 结构：
 
-[source,rust]
-----
+```rust
 use lyrics_helper::parse_auto;
 
 fn main() {
@@ -35,21 +32,18 @@ fn main() {
         }
     }
 }
-----
+```
 
 支持自动识别的格式包括：LRC、QRC、KRC、YRC、TTML、Spotify JSON、Musixmatch JSON、Lyricify Syllable、Lyricify Lines。
 
-[NOTE]
-====
-Apple Music JSON（`AppleJson`）、QRC XML 信封（`QrcFull`）与网易云 YRC 信封（`YrcFull`）仅能被 `get_lyrics_types()` 识别，`parse_auto()` 对它们返回 `None`。必须先从外层信封提取内嵌歌词字符串，再交给 `parse()` 解析。
-====
+> [!NOTE]
+> Apple Music JSON（`AppleJson`）、QRC XML 信封（`QrcFull`）与网易云 YRC 信封（`YrcFull`）仅能被 `get_lyrics_types()` 识别，`parse_auto()` 对它们返回 `None`。必须先从外层信封提取内嵌歌词字符串，再交给 `parse()` 解析。
 
-=== 指定格式解析
+### 指定格式解析
 
 已知格式时直接传入 `LyricsRawTypes`，跳过检测流程：
 
-[source,rust]
-----
+```rust
 use lyrics_helper::{parse, LyricsRawTypes};
 
 fn main() {
@@ -67,14 +61,13 @@ fn main() {
         }
     }
 }
-----
+```
 
-=== 格式转换与导出
+### 格式转换与导出
 
 解析出的 `LyricsData` 可导出为指定目标格式：
 
-[source,rust]
-----
+```rust
 use lyrics_helper::{generate_string, parse, LyricsRawTypes, LyricsTypes};
 
 fn main() {
@@ -94,16 +87,15 @@ fn main() {
     let lrc = generate_string(&data, LyricsTypes::Lrc).expect("生成 LRC 失败");
     println!("{lrc}");
 }
-----
+```
 
-注意：QRC、KRC、YRC 和 Lyricify Syllable 生成器仅输出音节级行。若输入数据只有行级时间（如 LRC），生成这些逐字格式时会返回 `None`。详见 link:Supported-Formats[支持的格式] 中的转换矩阵。
+注意：QRC、KRC、YRC 和 Lyricify Syllable 生成器仅输出音节级行。若输入数据只有行级时间（如 LRC），生成这些逐字格式时会返回 `None`。详见 [支持的格式](Supported-Formats) 中的转换矩阵。
 
-=== 读取音节（逐字时间）
+### 读取音节（逐字时间）
 
 对于逐字格式（QRC、KRC、YRC、TTML 逐字、Lyricify Syllable），歌词行包含音节（`SyllableItem`）信息：
 
-[source,rust]
-----
+```rust
 use lyrics_helper::models::LineInfo;
 use lyrics_helper::{parse, LyricsRawTypes};
 
@@ -127,14 +119,13 @@ fn main() {
         }
     }
 }
-----
+```
 
-== 本地命令行演示
+## 本地命令行演示
 
 仓库提供了一个完整的 CLI 演示程序（位于 `crates/lyrics-helper/examples/demo.rs`），可从 workspace 根目录直接执行：
 
-[source,bash]
-----
+```bash
 # 演示所有解析器
 cargo run --example demo -- parsers-demo
 
@@ -150,4 +141,4 @@ cargo run --example demo -- detect crates/lyrics-helper/tests/test_data/LrcDemo.
 # 解密演示
 cargo run --example demo -- decrypt-qrc encrypted.qrc
 cargo run --example demo -- decrypt-krc encrypted.krc
-----
+```

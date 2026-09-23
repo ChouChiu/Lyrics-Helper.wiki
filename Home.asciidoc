@@ -1,89 +1,95 @@
 = Lyrics Helper
 
-Rust 歌词工具库，支持解析、生成、解密、搜索多种歌词格式。从 https://github.com/WXRIW/Lyricify-Lyrics-Helper[WXRIW/Lyricify-Lyrics-Helper]（C#）重写而来。
+Rust 歌词处理库，支持常见格式的解析、生成、解密与跨平台在线搜索。移植自 C# 项目 https://github.com/WXRIW/Lyricify-Lyrics-Helper[WXRIW/Lyricify-Lyrics-Helper]。
 
-== 功能概览
+== 支持能力
 
 [cols="1,3"]
 |===
-| *功能* | *格式*
+| 领域 | 支持范围
 
-| 解析
-| Lyricify Syllable, Lyricify Lines, LRC, QRC, KRC, YRC, TTML, Spotify JSON, Musixmatch JSON（Apple Music JSON 与 QRC Full/YRC Full 为信封格式，需先取出歌词文本）
+| 格式解析
+| LRC、QRC、KRC、YRC、TTML、Spotify JSON、Musixmatch JSON、Lyricify Syllable、Lyricify Lines。Apple Music JSON、QRC XML 与网易云 YRC JSON 为外层信封，需先取出歌词文本再解析。
 
-| 生成
-| Lyricify Syllable, Lyricify Lines, LRC, QRC, KRC, YRC
+| 格式生成
+| LRC、QRC、KRC、YRC、Lyricify Syllable、Lyricify Lines。QRC/KRC/YRC 及 Lyricify Syllable 生成需要逐字音节数据，行级数据可降级导出为 LRC。
 
-| 解密
-| QRC (Triple DES + zlib), KRC (XOR + zlib)
+| 歌词解密
+| QRC（Triple DES + zlib）、KRC（XOR + zlib，自动剥离 BOM）。
 
-| 搜索
-| QQ 音乐, 网易云音乐, 酷狗音乐, 汽水音乐, Apple Music, Musixmatch, LRCLIB, Spotify, AMLL TTML DB
+| 在线搜索
+| 网易云音乐、QQ 音乐、酷狗音乐、汽水音乐、Musixmatch、LRCLIB、AMLL TTML DB；另支持 Apple Music 与 Spotify 的曲目搜索（需凭据）。
 |===
 
 == 快速开始
 
-[source,bash]
+在 `Cargo.toml` 中添加依赖：
+
+[source,toml]
 ----
-cargo add lyrics-helper
+[dependencies]
+lyrics-helper = "0.5.0"
 ----
+
+如需纯离线使用（不需要搜索与网络依赖）：
+
+[source,toml]
+----
+[dependencies]
+lyrics-helper = { version = "0.5.0", default-features = false }
+----
+
+解析与转换示例：
 
 [source,rust]
 ----
-use lyrics_helper::parse_auto;
+use lyrics_helper::{generate_string, parse_auto, LyricsTypes};
 
 fn main() {
-    let content = "[00:12.00]Hello World\n[00:15.50]Second line";
-    let data = parse_auto(content).unwrap();
+    let qrc = "[0,1500]Hello(0,500) (500,500)World(1000,500)";
+    let data = parse_auto(qrc).expect("解析失败");
 
-    if let Some(lines) = &data.lines {
-        println!("共 {} 行歌词", lines.len());
-        if let Some(first) = lines.first() {
-            println!("第一行: {}", first.text_from_any());
-        }
-    }
+    // 逐字歌词降级生成逐行 LRC
+    let lrc = generate_string(&data, LyricsTypes::Lrc).expect("生成失败");
+    println!("{lrc}");
 }
 ----
 
-== 核心特性
+== 文档目录
 
-* **自动格式检测** -- `parse_auto()` 自动识别 LRC、QRC、KRC、YRC、TTML、Spotify、Musixmatch、Lyricify 等格式
-* **逐字歌词支持** -- 音节级（Syllable）和行级（Line）两种模式，支持子行（背景和声）与多语言翻译
-* **跨平台搜索** -- 8 个音乐平台与社区逐词歌词库 AMLL TTML DB 的歌曲搜索与歌词获取
-* **书写约定与逐词计时** -- 从转录文本读出对唱分边、背景和声与跨行续句；把 YRC 等逐词文档的时间贴到行级歌词上
-* **离线可用** -- 禁用 `search` feature 即可纯离线使用，无网络依赖
-* **门面模式** -- 用户只需依赖 `lyrics-helper`，通过 `use lyrics_helper::*` 访问全部功能
+*入门*
 
-== Wiki 页面
+* link:Getting-Started[快速开始] -- 安装、基础解析与格式转换
+* link:Supported-Formats[支持的格式] -- 格式结构、字段规范与格式转换矩阵
 
-=== 入门
-* link:Getting-Started[快速开始] -- 安装与基本用法
-* link:Supported-Formats[支持的格式] -- 歌词格式详解
+*API 参考*
 
-=== 版本升级
-* link:Migration-0.5[从 0.4 升级到 0.5] -- 音节行行时间、QRC/KRC 保留行时长、`parser_for`/`generator_for`、若干路径变动
-* link:Migration-0.4[从 0.3 升级到 0.4] -- 缓存移除、LRCLIB 结构合并、KRC 解密修复
-* link:Migration-0.3[从 0.2 升级到 0.3] -- 搜索层错误契约、`SyllableItem` 相等语义
-* link:Migration-0.2[从 0.1 升级到 0.2] -- 音节模型变更
+* link:API-Reference[API 概览] -- 顶层快捷入口与模块导出路径
+* link:API-Functions[解析 / 生成 / 解密] -- `parse`、`generate_string`、`decrypt_*` 详解
+* link:API-Data-Structures[数据结构] -- `LyricsData`、`LineInfo`、`SyllableItem`、`TrackMetadata`
+* link:API-Enums[枚举类型] -- `LyricsRawTypes`、`LyricsTypes`、`SyncTypes`、`LyricsAlignment`
 
-=== API
-* link:API-Reference[API 概览] -- 顶层函数总览
-* link:API-Functions[解析 / 生成 / 解密] -- 函数详解
-* link:API-Data-Structures[数据结构] -- LyricsData, LineInfo, SyllableItem, TrackMetadata
-* link:API-Enums[枚举类型] -- LyricsRawTypes, LyricsTypes, SyncTypes, LyricsAlignment
+*功能模块*
 
-=== 功能
-* link:Search[搜索功能] -- 搜索歌曲与获取歌词
-* link:Search-Reference[搜索类型与高级函数] -- 类型、匹配度、高级函数
-* link:Decryption[歌词解密] -- QRC/KRC 解密
-* link:Helpers[辅助工具] -- 类型检测、时间偏移、中文处理、书写约定、逐词计时
+* link:Search[搜索功能] -- 各平台搜索与歌词抓取
+* link:Search-Reference[搜索类型与高级函数] -- `Searcher` trait、`SearchError` 与打分排序
+* link:Decryption[歌词解密] -- QRC 与 KRC 解密流程及错误处理
+* link:Helpers[辅助工具] -- 类型识别、时间偏移、繁简转换、书写约定提取、跨文档逐词计时与歌词优化
 
-=== 参考
-* link:Examples[使用示例] -- 完整代码示例
-* link:Architecture[项目架构] -- crate 结构与设计模式
-* link:Development[开发与构建] -- 构建、测试、lint
+*版本升级*
 
-== 项目信息
+* link:Migration-0.5[从 0.4 升级到 0.5] -- 音节行行时间、QRC/KRC 时长保留、查表分发
+* link:Migration-0.4[从 0.3 升级到 0.4] -- 聚合缓存移除与 Send+Sync、KRC 解密修复
+* link:Migration-0.3[从 0.2 升级到 0.3] -- 搜索层类型化错误、`SyllableItem` 相等语义移除
+* link:Migration-0.2[从 0.1 升级到 0.2] -- 音节模型重构
+
+*项目与开发*
+
+* link:Examples[使用示例] -- 完整代码片段
+* link:Architecture[项目架构] -- Crate 分层、外部依赖与设计规范
+* link:Development[开发与构建] -- 测试、Lint、离线构建与本地命令
+
+== 仓库信息
 
 * *License*: Apache-2.0
 * *Rust Edition*: 2024 (需要 Rust 1.85+)

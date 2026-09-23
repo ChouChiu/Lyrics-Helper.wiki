@@ -1,231 +1,123 @@
 = 解析 / 生成 / 解密
 
-解析、生成、解密函数的详细说明。
-
-== 解析
+== 解析函数
 
 === `parse_auto`
 
-自动检测歌词格式并解析。实现在 `lyrics-parsers` 的 `parsers::parse_lyrics_auto`，
-`lyrics-helper` 门面把它再导出为 `parse_auto`：
-
 [source,rust]
 ----
-pub fn parse_lyrics_auto(input: &str) -> Option<LyricsData>
+pub fn parse_auto(input: &str) -> Option<LyricsData>
 ----
 
-* `input` -- 歌词文本内容
-* 返回 `Some(LyricsData)` 解析成功时，`None` 检测失败时
+自动识别输入歌词的格式并完成解析。实现在 `lyrics-parsers` 的 `parsers::parse_lyrics_auto`。
 
-自动检测支持的格式：LRC、QRC、KRC、YRC、TTML、Spotify JSON、Musixmatch JSON、
-Lyricify Syllable、Lyricify Lines。
-
-`None` 有两种含义：检测不出格式（`LyricsRawTypes::Unknown`），或者检测出的是
-信封类型（`QrcFull` / `YrcFull` / `AppleJson`）——信封需要调用方先取出内嵌的歌词文本。
-要区分这两种情况，先调 `helpers::type_helper::get_lyrics_types()` 看检测结果。
+返回 `None` 的两种情况：
+1. 无法匹配任何已知格式（`LyricsRawTypes::Unknown`）。
+2. 输入为外层传输信封（`QrcFull`、`YrcFull`、`AppleJson`）。外层信封需要调用方先取出内嵌歌词文本再传入。
 
 [source,rust]
 ----
 use lyrics_helper::parse_auto;
 
 let content = "[00:12.00]Hello World\n[00:15.50]Second line";
-let data = parse_auto(content).unwrap();
-
-if let Some(lines) = &data.lines {
-    println!("共 {} 行歌词", lines.len());
-}
+let data = parse_auto(content).expect("解析失败");
+assert_eq!(data.lines.as_ref().unwrap().len(), 2);
 ----
 
 === `parse`
 
-指定格式解析歌词。当已知输入格式时，可避免检测开销。
-
-实现在 `lyrics-parsers` 的 `parsers::parse_lyrics`，门面再导出为 `parse`：
-
 [source,rust]
 ----
-pub fn parse_lyrics(input: &str, raw_type: LyricsRawTypes) -> Option<LyricsData>
+pub fn parse(input: &str, raw_type: LyricsRawTypes) -> Option<LyricsData>
 ----
 
-* `input` -- 歌词文本内容
-* `raw_type` -- 歌词格式类型（`LyricsRawTypes` 枚举）
-* 返回 `None` 的情况只有三类：
+按指定的 `LyricsRawTypes` 解析歌词。已知格式时使用可避免类型检测开销。
 
-** `Unknown`；
-** 三个信封类型 `QrcFull` / `YrcFull` / `AppleJson`（需要调用方先取出内嵌歌词）；
-** `Spotify` / `Musixmatch`，当输入不是对应结构的 JSON 时。
+返回 `None` 的情况严格限定为以下三类：
+* 传入 `LyricsRawTypes::Unknown`；
+* 传入信封格式 `QrcFull`、`YrcFull` 或 `AppleJson`；
+* 格式为 `Spotify` 或 `Musixmatch` 时，输入文本不是符合结构的 JSON。
 
-* 其余 7 种格式（`Lrc` / `Qrc` / `Krc` / `Yrc` / `Ttml` /
-  `LyricifySyllable` / `LyricifyLines`）*永远返回 `Some`*——内容完全对不上时
-  得到的是一份 `lines` 为空的 `LyricsData`，而不是 `None`。想确认输入是不是
-  该格式，请先用 `helpers::type_helper` 里的判定函数。
-
-[source,rust]
-----
-use lyrics_helper::{parse, LyricsRawTypes};
-
-let lrc_content = "[00:12.00]Hello World\n[00:15.50]Second line";
-let data = parse(lrc_content, LyricsRawTypes::Lrc).unwrap();
-----
+对于其余 7 种文本格式（`Lrc`、`Qrc`、`Krc`、`Yrc`、`Ttml`、`LyricifySyllable`、`LyricifyLines`），只要输入非信封，函数**始终返回 `Some(LyricsData)`**。若文本中没有任何合法歌词行，得到的将是 `lines` 为空列表的结构体，而非 `None`。
 
 === `parser_for`
-
-取某种格式的解析器，`parse` 就是 `parser_for(raw_type)?.parse(input)`：
 
 [source,rust]
 ----
 pub fn parser_for(raw_type: LyricsRawTypes) -> Option<&'static dyn LyricsParser>
 ----
 
-`Unknown` 与三个信封类型（`QrcFull` / `YrcFull` / `AppleJson`）没有解析器，返回 `None`。
-想遍历或缓存解析器、或者只想判断某种格式能不能直接解析时用它：
+获取指定格式对应的解析器单例。`parse(input, raw_type)` 内部即通过 `parser_for(raw_type)?.parse(input)` 分发。
 
-[source,rust]
-----
-use lyrics_helper::{LyricsRawTypes, parser_for};
+* `Unknown` 与三个信封格式没有独立解析器，返回 `None`。
+* 各格式解析器类型（如 `LrcParser`、`QrcParser` 等）定义在 `lyrics_helper::parsers::parsers`，直接使用其实例需引入 `use lyrics_helper::traits::LyricsParser;`。
 
-let parser = parser_for(LyricsRawTypes::Lrc).unwrap();
-assert!(matches!(parser.raw_type(), LyricsRawTypes::Lrc));
-assert!(parser.parse("[00:12.00]Hello").is_some());
-
-assert!(parser_for(LyricsRawTypes::AppleJson).is_none());
-----
-
-每种格式的解析器也是一个可以直接用的零大小类型（`LrcParser`、`QrcParser` …，位于
-`lyrics_helper::parsers::parsers`），调用前需要 `use lyrics_helper::traits::LyricsParser;`。
-
-== 生成
+== 生成函数
 
 === `generate_string`
-
-将 `LyricsData` 生成为指定格式的字符串。
 
 [source,rust]
 ----
 pub fn generate_string(lyrics_data: &LyricsData, lyrics_type: LyricsTypes) -> Option<String>
 ----
 
-* `lyrics_data` -- 歌词数据引用
-* `lyrics_type` -- 目标输出格式（`LyricsTypes` 枚举）
-* 返回 `Some(String)` 生成成功时，`None` 不支持的格式或生成结果为空时
+将 `LyricsData` 序列化为目标格式的字符串。
 
-[NOTE]
-====
-QRC / KRC / YRC 生成器只输出音节级数据。行级格式（LRC 等）没有音节，
-生成逐字格式时结果是空字符串，`generate_string` 会因此返回 `None`。
-要生成逐字格式，输入必须来自 QRC / KRC / YRC / TTML / Spotify 等逐字来源。
-====
+返回 `None` 的情况：
+* 目标格式不支持生成（`Ttml`、`Spotify`、`Musixmatch`、`Unknown` 仅作为来源标记，无生成器）。
+* 生成结果为空字符串（例如：将只有行级时间戳的 LRC 数据转为 QRC、KRC、YRC 或 Lyricify Syllable 逐字格式时，因没有音节数据而输出为空）。
 
 [source,rust]
 ----
 use lyrics_helper::{generate_string, parse, LyricsRawTypes, LyricsTypes};
 
-// QRC / KRC / YRC / TTML / Spotify 这类来源才有音节级数据
-let data = parse("[0,2000]Hel(0,500)lo(500,500) World(1000,1000)", LyricsRawTypes::Qrc)
-    .unwrap();
-
+let data = parse("[0,2000]Hel(0,500)lo(500,500) World(1000,1000)", LyricsRawTypes::Qrc).unwrap();
 let qrc = generate_string(&data, LyricsTypes::Qrc).unwrap();
-assert_eq!(qrc, "[0,2000]Hel(0,500)lo(500,500) World(1000,1000)\n");
+assert!(qrc.contains("Hel(0,500)lo(500,500)"));
 
-// 行级输入转逐字格式会失败
+// 无音节数据的行级歌词无法生成逐字格式
 let lrc = parse("[00:12.00]Hello World", LyricsRawTypes::Lrc).unwrap();
 assert!(generate_string(&lrc, LyricsTypes::Qrc).is_none());
 ----
 
 === `generator_for`
 
-取某种格式的生成器，`generate_string` 就是 `generator_for(lyrics_type)?.generate(data)`：
-
 [source,rust]
 ----
 pub fn generator_for(lyrics_type: LyricsTypes) -> Option<&'static dyn LyricsGenerator>
 ----
 
-可生成的格式是 Lyricify Syllable、Lyricify Lines、LRC、QRC、KRC、YRC；TTML、Spotify、
-Musixmatch 与 `Unknown` 返回 `None`。生成器（`LrcGenerator` …）位于 `lyrics_helper::generators`。
+获取指定格式对应的生成器单例。支持的生成格式包括：`Lrc`、`Qrc`、`Krc`、`Yrc`、`LyricifySyllable`、`LyricifyLines`。
 
-== 解密
+== 解密函数
 
-=== `decrypt_qrc`
-
-解密 QRC 加密歌词（去除空白 → 十六进制解码 → Triple DES 解密 → zlib 解压）。
-
-实现在 `lyrics-crypto` 的 `decrypter::qrc::decrypter`，门面再导出为 `decrypt_qrc`：
+=== `decrypt_qrc` 与 `decrypt_krc`
 
 [source,rust]
 ----
-pub fn decrypt_lyrics(encrypted_lyrics: &str) -> Option<String>
+pub fn decrypt_qrc(encrypted: &str) -> Option<String>
+pub fn decrypt_krc(encrypted: &str) -> Option<String>
 ----
 
-* `encrypted_lyrics` -- 十六进制编码的加密 QRC 内容（空白字符会被忽略）
-* 返回解密后的 QRC 格式文本
+* `decrypt_qrc`：接收十六进制密文，执行 3DES-EDE 解密与 zlib 解压。空白字符自动忽略。
+* `decrypt_krc`：接收 Base64 字符串（完整 KRC 文件），跳过 4 字节 `krc1` 魔数头、循环异或解密、zlib 解压并剥离 UTF-8 BOM。
 
-=== `decrypt_krc`
+解密过程任意环节失败均返回 `None`。
 
-解密 KRC 加密歌词（Base64 解码 → 跳过 4 字节魔数头 → XOR 解密 → zlib 解压 → 去掉正文开头的 UTF-8 BOM）。
+=== `QrcDecrypter` 与 `KrcDecrypter`
 
-实现在 `lyrics-crypto` 的 `decrypter::krc::decrypter`，门面再导出为 `decrypt_krc`：
-
-[source,rust]
-----
-pub fn decrypt_lyrics(encrypted_lyrics: &str) -> Option<String>
-----
-
-* `encrypted_lyrics` -- KRC 文件内容（Base64 编码）
-* 返回解密后的 KRC 格式文本；Base64、zlib 或 UTF-8 任一环节失败时返回 `None`
-
-手上是 KRC 文件原始字节（不是 Base64）时，用
-`decrypter::decrypter::krc::decrypter::decrypt_lyrics_from_file(&bytes)`。
-BOM 的处理细节见 link:Decryption[歌词解密]。
-
-=== `QrcDecrypter` / `KrcDecrypter`
-
-`decrypt_qrc` / `decrypt_krc` 只告诉你失败了，不告诉你为什么。需要原因时用实现了
-`LyricsDecrypter` 的解密器，失败时得到 `DecryptError`：
-
-[cols="1,3"]
-|===
-| 变体 | 含义
-
-| `InvalidInput` | 十六进制 / Base64 解码失败，或数据长度不够
-| `DecompressionFailed` | zlib 解压失败（密文被截断或不是这种格式）
-| `InvalidEncoding` | 解密结果不是合法的 UTF-8
-|===
-
-`DecryptError` 是 `Copy + Eq + Display + Error`（另有一个目前不会产生的 `DecryptionFailed`）。
+实现 `LyricsDecrypter` trait 的具体解密器，通过返回 `Result<String, DecryptError>` 报告明确失败原因：
 
 [source,rust]
 ----
 use lyrics_helper::traits::{DecryptError, LyricsDecrypter};
 use lyrics_helper::QrcDecrypter;
 
-match QrcDecrypter.decrypt("zz") {
+match QrcDecrypter.decrypt("invalid_hex") {
     Ok(text) => println!("{text}"),
-    Err(DecryptError::InvalidInput) => println!("不是十六进制密文"),
-    Err(error) => println!("解密失败：{error}"),
+    Err(DecryptError::InvalidInput) => eprintln!("输入不是合法十六进制/Base64 或长度不足"),
+    Err(DecryptError::DecompressionFailed) => eprintln!("zlib 解压缩失败"),
+    Err(DecryptError::InvalidEncoding) => eprintln!("解压结果非有效 UTF-8"),
+    Err(err) => eprintln!("解密失败: {err}"),
 }
 ----
-
-解密后可继续解析：
-
-[source,rust]
-----
-use lyrics_helper::{decrypt_qrc, parse, LyricsRawTypes};
-
-// 输入不是合法的十六进制密文时返回 None，不会 panic
-let encrypted = "encrypted_qrc_content";
-match decrypt_qrc(encrypted) {
-    Some(decrypted) => {
-        let data = parse(&decrypted, LyricsRawTypes::Qrc).unwrap();
-        println!("解密后 {} 行", data.lines.as_ref().map_or(0, Vec::len));
-    }
-    None => println!("不是有效的加密 QRC 内容"),
-}
-----
-
-== 相关页面
-
-* link:API-Reference[API 概览] -- API 概览
-* link:API-Data-Structures[数据结构] -- 数据结构
-* link:API-Enums[枚举类型] -- 枚举类型
-* link:Decryption[歌词解密] -- 解密详情

@@ -1,10 +1,8 @@
 = 辅助工具
 
-`lyrics-core` 提供了一组辅助工具模块，用于歌词处理中的常见操作。所有 helper 通过 `lyrics_helper::helpers` 访问。
+`lyrics-core` 提供了一组无状态的辅助工具模块，位于 `lyrics_helper::helpers` 命名空间下。
 
 == 类型检测 (`type_helper`)
-
-自动检测歌词文本的格式类型。
 
 === `get_lyrics_types`
 
@@ -13,100 +11,45 @@
 pub fn get_lyrics_types(input: &str) -> LyricsRawTypes
 ----
 
-自动检测输入文本的歌词格式。
+识别输入文本的歌词格式。
 
-检测顺序：先按结构化信封判定 —— 用 `serde_json` 解析 JSON，依次尝试
-Spotify、Apple Music、Musixmatch、网易云完整 YRC；再用 `quick-xml` 扫描 XML，
-区分 TTML 与 QRC XML 信封。都不匹配才回落到逐行的正则/特征判定：
-`[type:LyricifyLines]` 标记 -> KRC -> YRC -> Lyricify Syllable -> QRC ->
-Lyricify Lines -> LRC，仍无匹配则返回 `Unknown`。
-
-[NOTE]
-====
-0.2 起，结构化格式改为真正解析 JSON/XML 结构来判定，不再用
-`contains("...")` 嗅探关键字，避免歌词正文里出现同名字符串时被误判。
-====
+检测判定顺序：
+1. **结构化信封判定**：先尝试用 `serde_json` 解析，依次匹配 Apple Music、Spotify、Musixmatch 与网易云完整 YRC 的 JSON 特征结构；再用 `quick-xml` 扫描 XML 节点，区分 TTML 与 QRC XML 信封。通过真实解析结构判定，避免正文包含关键词时发生误判。
+2. **行特征与正则判定**：当非结构化数据时，按行扫描正则：`[type:LyricifyLines]` -> KRC -> YRC -> Lyricify Syllable -> QRC -> Lyricify Lines -> LRC。
+3. 均不匹配时返回 `LyricsRawTypes::Unknown`。
 
 [source,rust]
 ----
 use lyrics_helper::helpers::type_helper::get_lyrics_types;
 use lyrics_helper::LyricsRawTypes;
 
-// 实际使用时内容来自文件或网络响应，这里直接内联一段 LRC
 let content = "[00:12.00]Hello World\n[00:15.50]Second line";
-let detected = get_lyrics_types(content);
-assert!(matches!(detected, LyricsRawTypes::Lrc), "检测到 {detected:?}");
-println!("检测到格式: {:?}", detected);
+assert_eq!(get_lyrics_types(content), LyricsRawTypes::Lrc);
 ----
 
-=== 单一格式判定
-
-每种格式都有对应的谓词函数，签名均为 `fn(input: &str) -> bool`：
-
-[cols="1,3"]
-|===
-| 函数 | 说明
-
-| `is_lrc`
-| 标准 LRC 逐行歌词
-
-| `is_lyricify_syllable`
-| Lyricify Syllable 逐字歌词
-
-| `is_lyricify_lines`
-| Lyricify Lines 逐行歌词
-
-| `is_qrc` / `is_qrc_full`
-| QRC 逐字歌词正文 / QRC XML 信封
-
-| `is_krc`
-| KRC 逐字歌词
-
-| `is_yrc` / `is_yrc_full`
-| YRC 逐字歌词正文 / 网易云完整 YRC JSON
-
-| `is_ttml`
-| TTML 逐字歌词
-
-| `is_apple_json`
-| Apple Music API 返回的 JSON
-
-| `is_spotify`
-| Spotify 歌词 JSON
-
-| `is_musixmatch`
-| Musixmatch 歌词 JSON
-|===
-
-=== 类型名与歌词类型
-
-[cols="1,3"]
-|===
-| 函数 | 说明
-
-| `try_parse_raw_type(name: &str) -> Option<LyricsRawTypes>`
-| 按显示名解析原始类型，例如 `"qrc (xml)"` -> `QrcFull`
-
-| `get_raw_type_display_name(name: &str) -> String`
-| 取原始类型的显示名，无法识别时返回去空白的原串
-
-| `is_lyrics_type(lyrics: &str, t: LyricsTypes) -> bool`
-| 检测结果对应的歌词类型是否为 `t`
-
-| `is_lyrics_type_any(lyrics: &str, types: &[LyricsTypes]) -> bool`
-| 检测结果是否落在 `types` 之中
-|===
-
-[IMPORTANT]
+[NOTE]
 ====
-`QrcFull`、`YrcFull`、`AppleJson` 是外层信封，与上游一致，
-`parse_lyrics` 对它们返回 `None`，调用方需先取出内嵌的歌词字符串。
-仓库内的各平台 Provider 已完成这一步。
+`QrcFull`、`YrcFull`、`AppleJson` 判定成功时表示输入为外层传输信封。`parse()` 对信封类型返回 `None`，调用方需先提取内嵌歌词文本。
 ====
+
+=== 格式谓词与工具函数
+
+每种格式均提供独立的 `is_*` 谓词函数（签名均为 `fn(&str) -> bool`）：
+
+* `is_lrc`、`is_lyricify_syllable`、`is_lyricify_lines`
+* `is_qrc`、`is_qrc_full`（QRC XML 信封）
+* `is_krc`（已解密文本）
+* `is_yrc`、`is_yrc_full`（网易云 JSON 信封）
+* `is_ttml`、`is_apple_json`、`is_spotify`、`is_musixmatch`
+
+类型转换与显示名：
+
+* `try_parse_raw_type(name: &str) -> Option<LyricsRawTypes>`：按格式名称解析（如 `"qrc (xml)"` -> `QrcFull`）。
+* `get_raw_type_display_name(raw_type: LyricsRawTypes) -> String`：获取可读格式名称。
+* `is_lyrics_type(lyrics: &str, t: LyricsTypes) -> bool`：输入是否匹配指定歌词类型。
+* `is_lyrics_type_any(lyrics: &str, types: &[LyricsTypes]) -> bool`：输入是否属于给定类型列表之一。
 
 == 时间偏移 (`offset_helper`)
-
-调整歌词时间戳。
 
 === `add_offset`
 
@@ -115,58 +58,42 @@ println!("检测到格式: {:?}", detected);
 pub fn add_offset(lines: &mut [LineInfo], offset: i32)
 ----
 
-对所有歌词行应用时间偏移（毫秒）。实现为 `start_time -= offset`，因此**正值使时间戳前移（歌词提前出现），负值使时间戳后移**（与 LRC `[offset:]` 标签语义一致）。递归处理子行。支持所有四种 `LineInfo` 变体；音节行的行时间（`start_time` / `end_time` 字段）与各音节时间一起平移。
+对歌词行批量应用时间偏移（毫秒）。内部实现为 `time -= offset`：
+
+* **正值**：时间戳前移，歌词更早出现（与标准 LRC `[offset:]` 语义一致）。
+* **负值**：时间戳后移，歌词延后出现。
+* 递归平移所有 `sub_line`（背景和声）。
+* 音节行的行时间（`start_time` / `end_time`）与各音节自身的起止时间一同平移。
 
 [source,rust]
 ----
-use lyrics_helper::{parse, generate_string, LyricsRawTypes, LyricsTypes};
 use lyrics_helper::helpers::offset_helper::add_offset;
+use lyrics_helper::{parse, LyricsRawTypes};
 
-let content = "[00:12.00]Hello World\n[00:15.50]Second line";
-let mut data = parse(content, LyricsRawTypes::Lrc).unwrap();
-
-// 正值使时间戳前移：12.000s 的歌词提前 500ms 后变为 11.500s
+let mut data = parse("[00:12.00]Hello World", LyricsRawTypes::Lrc).unwrap();
 if let Some(lines) = &mut data.lines {
+    // 前移 500ms：12.000s 变为 11.500s
     add_offset(lines, 500);
 }
-
-let output = generate_string(&data, LyricsTypes::Lrc).unwrap();
 ----
 
-=== `add_offset_to_syllables`
+=== 音节列表时间偏移
 
-[source,rust]
-----
-pub fn add_offset_to_syllables(syllables: &mut [SyllableInfo], offset: i32)
-----
-
-直接对音节列表应用时间偏移，同时调整 `start_time` 和 `end_time`。
-
-=== `add_offset_to_syllable_items`
-
-[source,rust]
-----
-pub fn add_offset_to_syllable_items(syllables: &mut [SyllableItem], offset: i32)
-----
-
-对音节项列表应用时间偏移，合并音节的每个子音节都会平移。0.5 之前它在
-`models::syllable_info` 里，现在所有平移时间的函数都在 `offset_helper`。
+* `add_offset_to_syllables(syllables: &mut [SyllableInfo], offset: i32)`：平移普通音节切片。
+* `add_offset_to_syllable_items(syllables: &mut [SyllableItem], offset: i32)`：平移抽象音节项，内部合并的 `FullSyllableInfo` 各子音节同步调整。
 
 == 中文处理 (`chinese_helper`)
 
-基于 OpenCC 的繁简转换。
+基于 `ferrous-opencc` 实现的快速繁简文本转换。转换器内部懒加载并全局复用。
 
 === `to_simplified` / `to_traditional`
-
-繁体转简体 / 简体转繁体（`pub fn to_simplified(text: &str) -> String` /
-`pub fn to_traditional(text: &str) -> String`）。转换器按需初始化并全局复用。
 
 [source,rust]
 ----
 use lyrics_helper::helpers::chinese_helper::{to_simplified, to_traditional};
 
-println!("{}", to_simplified("漢語"));  // 汉语
-println!("{}", to_traditional("汉语")); // 漢語
+assert_eq!(to_simplified("漢語歌詞"), "汉语歌词");
+assert_eq!(to_traditional("汉语歌词"), "漢語歌詞");
 ----
 
 === `to_simplified_forced`
@@ -176,139 +103,72 @@ println!("{}", to_traditional("汉语")); // 漢語
 pub fn to_simplified_forced(text: &str) -> String
 ----
 
-强制转简体：转换后替换 OpenCC 未覆盖的「藉/咀/昇/髒」四字，再转换一次。
-对应上游 C# 的 `ChineseHelper.ToSC(text, force: true)`，用于信息行与曲名匹配。
+增强型简繁转换：在 OpenCC 转换基础上，针对词典未覆盖的「藉/咀/昇/髒」等异体字做强制替换，对应上游 `ChineseHelper.ToSC(text, force: true)`，用于曲目匹配打分。
 
-NOTE: 判断文本是否含中文的 `has_chinese` 位于 `string_helper`，不在本模块。
+== 字符串工具 (`string_helper`)
 
-== 字符串处理 (`string_helper`)
+=== 字符判定与时间格式化
 
-=== `format_time_ms_to_timestamp_string`
+* `format_time_ms_to_timestamp_string(time_ms: f32) -> String`：将毫秒转为 `mm:ss.SSS` 格式字符串。负值作为 `0` 处理。
+* `remove_front_back_brackets(s: &str) -> String`：剥离首尾成对的圆括号（半角 `()` 或全角 `（）`）。
+* `is_number(s: &str) -> bool`：判断字符串是否非空且纯由 ASCII 数字组成。
 
-[source,rust]
-----
-pub fn format_time_ms_to_timestamp_string(time_ms: f32) -> String
-----
-
-把毫秒格式化为 `mm:ss.SSS`。负值按 0 处理。
-
-=== `remove_front_back_brackets`
-
-[source,rust]
-----
-pub fn remove_front_back_brackets(s: &str) -> String
-----
-
-移除首尾成对的半角 `()` 或全角 `（）`（不处理 `[]`、`{}`），用于处理背景和声文本。
-
-=== `has_chinese` / `is_chinese_or_japanese_character`
+=== 中日文字符集区别
 
 [source,rust]
 ----
 use lyrics_helper::helpers::string_helper::{has_chinese, is_chinese_or_japanese_character};
 
-println!("{}", has_chinese("汉语"));                    // true：落在 4E00-9FFF
-println!("{}", has_chinese("ひらがな"));                 // false：假名不在该区
-println!("{}", is_chinese_or_japanese_character('ひ'));  // true：范围更宽，含假名
+// has_chinese 严格限定在 CJK 统一表意文字区 (\u{4E00}-\u{9FFF})
+assert!(has_chinese("中文"));
+assert!(!has_chinese("ひらがな"));
+
+// is_chinese_or_japanese_character 覆盖平假名、片假名、扩展 A 等，用于音节词边界判定
+assert!(is_chinese_or_japanese_character('ひ'));
 ----
 
-`has_chinese` 只覆盖 CJK 统一表意文字区（`\u{4E00}`-`\u{9FFF}`），对应上游
-`StringHelper.HasChinese`；`is_chinese_or_japanese_character` 的范围更宽，
-另含扩展 A 与平假名、片假名及其扩展，供音节合并判断单词边界使用。两者范围不同，不要互换。
+=== 空白处理与相似度计算
 
-=== `collapse_whitespace` / `remove_duo_spaces`
-
-[source,rust]
-----
-use lyrics_helper::helpers::string_helper::{collapse_whitespace, remove_duo_spaces};
-
-let text = "  Hello   World  ";
-println!("{:?}", collapse_whitespace(text)); // "Hello World"：折叠连续空白并 trim
-println!("{:?}", remove_duo_spaces(text));   // " Hello World "：只压缩连续空格，不 trim
-----
-
-`collapse_whitespace` 把任意连续空白折叠为单个空格并去除首尾空白；
-`remove_duo_spaces` 只压缩连续的半角空格，且不做 trim。
-
-=== `compute_text_same` / `lcs_length`
-
-[source,rust]
-----
-use lyrics_helper::helpers::string_helper::{compute_text_same, lcs_length};
-
-println!("{:.1}", compute_text_same("Hello World", "hello world", false)); // 100.0：忽略大小写
-println!("{:.1}", compute_text_same("Hello World", "hello world", true));  // 81.8：区分大小写
-println!("{}", lcs_length("ABCBDAB", "BDCABA"));                           // 4
-----
-
-基于最长公共子序列计算两段文本的相似度（0.0~100.0），搜索结果匹配时使用。
-
-=== `is_number`
-
-[source,rust]
-----
-pub fn is_number(s: &str) -> bool
-----
-
-判断字符串是否非空且全部由 ASCII 数字组成。
+* `collapse_whitespace(s: &str) -> String`：将连续空白（空格、Tab、换行等）折叠为单个半角空格，并去除首尾空白。
+* `remove_duo_spaces(s: &str) -> String`：仅将连续的两个以上半角空格压缩为单个空格，不执行首尾 trim。
+* `compute_text_same(s1: &str, s2: &str, case_sensitive: bool) -> f64`：基于最长公共子序列（LCS）计算相似度分值（0.0 ~ 100.0）。
+* `lcs_length(s1: &str, s2: &str) -> usize`：计算两字符串的最长公共子序列长度。
 
 == 数学工具 (`math_helper`)
 
-=== `min_opt`
+处理带 `None` 的时间戳极值计算：
 
-[source,rust]
-----
-pub fn min_opt(a: Option<i32>, b: Option<i32>) -> Option<i32>
-----
+* `min_opt(a: Option<i32>, b: Option<i32>) -> Option<i32>`：返回两者中的较小值；均为 `None` 时返回 `None`。
+* `max_opt(a: Option<i32>, b: Option<i32>) -> Option<i32>`：返回两者中的较大值；均为 `None` 时返回 `None`。
 
-返回两个 `Option<i32>` 中的较小值。两个都为 `None` 时返回 `None`。
+== 书写约定提取 (`conventions`)
 
-=== `max_opt`
-
-[source,rust]
-----
-pub fn max_opt(a: Option<i32>, b: Option<i32>) -> Option<i32>
-----
-
-返回两个 `Option<i32>` 中的较大值。两个都为 `None` 时返回 `None`。
-
-== 书写约定 (`conventions`)
-
-QRC、LRC、KRC、YRC 都没有「这一句是第二个声部」「这一句是背景和声」这样的字段，转录者
-是把它们写进文本里的：`歌手名：` 开头的行或独占一行的标签是对唱分边，行内括号短语是背景
-和声，逗号结尾的行由下一行续上。本模块把这些约定读进 `LineInfo` 本来就有的 `alignment` 与
-`sub_line`。
-
-规则只认转录明写的东西：对唱标签必须点到该曲目的歌手之一，括号里要有字母或数字才算被唱出来
-的一句，行尾的标点与大小写决定句子是否继续。宁可漏判，也不瞎判。
+部分平台歌词（如 LRC/QRC/YRC）未定义结构化声部或伴唱字段，转录者常将歌手标签写在行首（如 `周杰伦：`）或用括号包裹伴唱（如 `(yeah)`）。本模块提供从文本约定中还原结构化信息的能力：
 
 [cols="1,3"]
 |===
-| 函数 | 作用
+| 函数 | 功能说明
 
-| `apply_speaker_labels(lines: &mut Vec<LineInfo>, artists: &[String])`
-| 把点到 `artists` 之一的标签读成分边：署名第一位是 `Left`，其余是 `Right`；合唱、合、齐唱、
-  Both、All 交回 `Left`。独占一行的标签与本来就空着的行会被删掉，调用后行数可能变少
+| `apply_speaker_labels(lines, artists)`
+| 根据曲目歌手列表识别行首歌手名或独立标签行，将对齐属性分别置为 `Left`（主唱）与 `Right`（合唱/副部）；独立标签行将被清除
 
-| `split_background_vocals(lines: &mut [LineInfo])`
-| 把逐词计时行里的括号短语切出来，变成该行的子行（背景和声）
+| `split_background_vocals(lines)`
+| 将逐字行内的括号内容拆分为该行的背景和声子行（`sub_line`）
 
-| `unwrap_brackets(text: &str) -> String`
-| 去掉短语及其译文外面的那对括号
+| `unwrap_brackets(text)`
+| 去除短语外层的包围括号
 
-| `fold_bracketed_echoes(lines: &mut Vec<LineInfo>)`
-| 把独占一行（或连续几行）的括号句并进它所回答的那一行，作为子行
+| `fold_bracketed_echoes(lines)`
+| 将整行均为括号的伴唱行并入前一行的 `sub_line`
 
-| `merge_continued_lines(lines: &mut Vec<LineInfo>)`
-| 把断开写的一句话并回开始它的那一行，文字、译文、背景和声与结束时间一起合并，拼音不合并
+| `merge_continued_lines(lines)`
+| 根据行尾逗号或标点，将跨行书写的断句合并回主行
 |===
 
 [IMPORTANT]
 ====
-这些变换*不会*被任何解析器自动调用：它们会搬动括号里的文字、删除只有标签的行、合并断开的
-行，对已有格式的解析结果是破坏性改动，而且需要曲目的歌手列表。按需调用，建议顺序是
-`apply_speaker_labels` -> `split_background_vocals` -> 配对翻译 -> `fold_bracketed_echoes`
--> `merge_continued_lines`。
+上述函数会对歌词行结构进行破坏性修改（重排音节、合并/删除行），解析器不会自动调用。建议的组合调用顺序：
+`apply_speaker_labels` -> `split_background_vocals` -> 关联翻译 -> `fold_bracketed_echoes` -> `merge_continued_lines`。
 ====
 
 [source,rust]
@@ -316,29 +176,25 @@ QRC、LRC、KRC、YRC 都没有「这一句是第二个声部」「这一句是�
 use lyrics_helper::helpers::conventions::{apply_speaker_labels, split_background_vocals};
 use lyrics_helper::{LineInfo, LyricsAlignment, SyllableInfo};
 
-// 转录写下来的样子：独占一行的标签，加上一行里带括号短语的歌词
 let mut lines = vec![
-    LineInfo::new_line("某某：".to_string(), Some(0), None),
+    LineInfo::new_line("周杰伦：".to_string(), Some(0), None),
     LineInfo::new_syllable_with_time(
         vec![
-            SyllableInfo::new("Hold ".to_string(), 1_000, 1_500).into(),
-            SyllableInfo::new("on (ohyeah)".to_string(), 1_500, 2_500).into(),
+            SyllableInfo::new("Hold ".to_string(), 1000, 1500).into(),
+            SyllableInfo::new("on (yeah)".to_string(), 1500, 2500).into(),
         ],
-        Some(1_000),
+        Some(1000),
         None,
     ),
 ];
 
-apply_speaker_labels(&mut lines, &["某某".to_string()]);
+apply_speaker_labels(&mut lines, &["周杰伦".to_string()]);
 split_background_vocals(&mut lines);
 
-assert_eq!(lines.len(), 1, "只有标签的那一行被删掉了");
+assert_eq!(lines.len(), 1); // 标签行已被移除
 assert_eq!(lines[0].text_from_any(), "Hold on");
 assert_eq!(lines[0].alignment(), LyricsAlignment::Left);
-assert_eq!(
-    lines[0].sub_line().map(LineInfo::text_from_any).as_deref(),
-    Some("ohyeah")
-);
+assert_eq!(lines[0].sub_line().unwrap().text_from_any(), "yeah");
 ----
 
 == 跨文档逐词计时 (`word_timing`)
@@ -348,30 +204,24 @@ assert_eq!(
 pub fn apply_word_timings(lines: &mut [LineInfo], word_lines: &[LineInfo])
 ----
 
-网易云的逐字歌词（YRC）是独立的第二份文档，它的文字是时间表而不是给人读的转录：分隔符被
-吃掉、括号当标签用、打码的词与正文对不上。`apply_word_timings` 保留行级转录（`lines`）的
-文字，只取逐词文档（`word_lines`）的时间：
+网易云 YRC 等逐词歌词通常存在转录缺失标点、分词吞空格等问题。`apply_word_timings` 将逐词文档（`word_lines`）的音节时间精确迁移至排版规范的逐行文本（`lines`）上：
 
-* 两份文档按开始时间顺序配对，相差不超过 1000 毫秒才算同一行，每个逐词行只配一次；
-  没有词或没有开始时间的逐词行不参与配对，子行也不参与
-* 每个词吃掉转录里「到它最后一个词字符为止」的字符，分隔符归前一个词，因此一行的音节
-  拼起来精确等于原文
-* 对不齐就整行放弃：保留原有行时间、不带词时间，绝不部分贴合
-* 配上词的行变为 `Syllable` / `FullSyllable`，行时间、分边、子行、翻译与拼音保留；
-  合并音节按一个词处理，子音节按同样的规则分字符、各自的时间保留
+* **行对齐**：两份文档按行开始时间匹配（误差允许 ±1000ms），每行仅配对一次。
+* **分词对齐**：逐词文档的词吃掉文本中截至该词末尾字符的文本，空白与标点并入前一个词，使得音节拼接后与原排版文本完全一致。
+* **对齐失败保护**：整行文本无法匹配时，放弃该行逐词拆分并保留原行级状态，绝不产生部分贴合的半残行。
+* 成功后行变体升级为 `Syllable` / `FullSyllable`，原有分边、子行与翻译完整保留。
 
 [source,rust]
 ----
 use lyrics_helper::helpers::word_timing::apply_word_timings;
 use lyrics_helper::{LineInfo, SyllableInfo};
 
-// 行级转录：这一行该显示的文字
 let mut rows = vec![LineInfo::new_line(
     "Ugh, you're a monster".to_string(),
     Some(90),
     Some(2160),
 )];
-// 逐词文档：同一行的词及其时间（词之间的分隔符被吃掉）
+
 let words = vec![LineInfo::new_syllable(vec![
     SyllableInfo::new("Ugh".to_string(), 90, 420).into(),
     SyllableInfo::new("you're ".to_string(), 420, 690).into(),
@@ -381,97 +231,44 @@ let words = vec![LineInfo::new_syllable(vec![
 
 apply_word_timings(&mut rows, &words);
 
-let syllables = rows[0].syllables().expect("配上词后是音节行");
-assert_eq!(syllables[0].text(), "Ugh, "); // 逗号与空格归前一个词
-assert_eq!(syllables[1].start_time(), 420);
+let syllables = rows[0].syllables().expect("对齐成功转为音节行");
+assert_eq!(syllables[0].text(), "Ugh, "); // 标点与空格自动附着
 assert_eq!(rows[0].text_from_any(), "Ugh, you're a monster");
 ----
 
-== 优化工具 (`optimization`)
+== 歌词优化模块 (`optimization`)
 
-与上游 `Helpers/Optimization` 一一对应的歌词优化函数。除下表的整篇入口外，
-多数模块另有处理单行的 `*_line` 版本。
+对应上游 `Helpers/Optimization` 中的各项规整算法：
 
 [cols="1,2,2"]
 |===
-| 模块 | 主要入口 | 作用
+| 子模块 | 核心函数 | 功能
 
 | `syllable_word_merger`
 | `merge(line)`
-| 把同一单词内的连续音节合并为 `SyllableItem::Full`，保留各子音节时间
+| 合并连续音节为同一单词（`FullSyllableInfo`），保留各自时间
 
 | `apple_music`
 | `prepare_lyrics(lines)` / `capitalization_normalization(lines)`
-| 音节边界裁剪、音节拆分、同词合并、冗余翻译清理；整篇大小写规范化
+| 音节修剪、同词合并、翻译冗余清洗及大小写规整
 
 | `info_lines`
-| `check_info_lines(lines, track_info)` / `heading_info_lines_count` / `ending_info_lines_count` / `is_info_line`
-| 署名行、版权声明、腾讯翻译权声明识别，以及开头/结尾连续信息行计数
+| `check_info_lines(lines, track_info)` / `is_info_line`
+| 识别作词/作曲/编曲等信息署名行及版权声明
 
 | `musixmatch`
 | `standardize_musixmatch_lyrics(lines)`
-| 把独立的空白片段并入前一片段后走共享的合并逻辑
+| 合并独立空白片段并规整 richsync 时间
 
 | `sync_downgrade`
 | `downgrade_to_line_synced(lines)`
-| 逐字歌词降级为逐行，递归处理子行
+| 逐字音节降级为纯逐行歌词
 
 | `yrc`
 | `standardize_yrc_lyrics(lines)`
-| 移除末尾空格与空音节，把独立空格与标点并入前一音节
+| 移除末尾无意义空音节，清理网易云 YRC 冗余标记
 
 | `explicit`
 | `clean(str, strong)` / `fix_explicit(str)`
-| 强弱两级脏词屏蔽，以及把已屏蔽的星号形式还原为原词
+| 脏词过滤及星号形式原词还原
 |===
-
-`info_lines` 与 `sync_downgrade` 另有直接接收 `LyricsData` 的
-`*_for_lyrics` 版本。
-
-== 使用场景
-
-[cols="1,2"]
-|===
-| 场景 | 使用的 Helper
-
-| 自动检测歌词格式
-| `type_helper::get_lyrics_types()`
-
-| 歌词时间同步校准
-| `offset_helper::add_offset()`
-
-| 检测歌词是否包含中文
-| `string_helper::has_chinese()`
-
-| 繁简统一后再比较曲名
-| `chinese_helper::to_simplified_forced()`
-
-| 清理背景和声文本的括号
-| `string_helper::remove_front_back_brackets()`
-
-| 判断搜索结果与目标曲目的相似度
-| `string_helper::compute_text_same()`
-
-| 计算包含子行的时间范围
-| `math_helper::min_opt()` / `max_opt()`
-
-| 逐字歌词转逐行
-| `optimization::sync_downgrade::downgrade_to_line_synced()`
-
-| 去掉开头的制作人员信息行
-| `optimization::info_lines::heading_info_lines_count()`
-
-| 从 `歌手名：` 标签读出对唱分边
-| `conventions::apply_speaker_labels()`
-
-| 把行内括号短语变成背景和声
-| `conventions::split_background_vocals()`
-
-| 用 YRC 的词时间给 LRC 转录加逐字
-| `word_timing::apply_word_timings()`
-|===
-
-== 相关页面
-
-* link:API-Reference[API 概览] -- 核心 API
-* link:Examples[使用示例] -- 使用示例

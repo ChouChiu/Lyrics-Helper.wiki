@@ -128,10 +128,3 @@ async fn main() {
   缺字段时留下的连续空格折叠成一个。
 * 仓库根目录那份与 `lyrics-helper/examples/` 重复的 `examples/` 已删除；
   示例始终位于 `lyrics-helper/examples/`。
-
-== 相关页面
-
-* link:Migration-0.3[从 0.2 升级到 0.3] -- 搜索层错误契约与 `SyllableItem` 相等语义
-* link:Migration-0.2[从 0.1 升级到 0.2] -- 音节模型变更
-* link:API-Data-Structures[数据结构] -- `FullSyllableInfo` 当前定义
-* link:Decryption[歌词解密] -- KRC/QRC 解密流程

@@ -140,8 +140,3 @@ assert_eq!(item.text(), "新文本lo");
   关闭该 feature 时 crate 编译为空壳
 * 搜索结果评分中，缺失的可选字段不再拉低总分，改为按可比较字段重新分配权重
 * `once_cell` 已从依赖中移除，改用标准库的 `LazyLock`
-
-== 相关页面
-
-* link:API-Data-Structures[数据结构] -- `SyllableItem` 与 `FullSyllableInfo` 完整说明
-* link:Helpers[辅助工具] -- 辅助工具与优化器

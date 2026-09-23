@@ -1,130 +1,94 @@
 = 枚举类型
 
-四个枚举都定义在 `crates/lyrics-core/src/models/lyrics_types.rs`，由门面 crate 直接导出
-（`use lyrics_helper::{LyricsRawTypes, LyricsTypes, SyncTypes, LyricsAlignment};`）。
+四个核心枚举定义在 `crates/lyrics-core/src/models/lyrics_types.rs`，由门面 crate 顶层导出（`use lyrics_helper::{LyricsRawTypes, LyricsTypes, SyncTypes, LyricsAlignment};`）。
 
-前三个是 `#[repr(u8)]` 且显式指定了判别值，序列化时数值稳定，可以安全地存进数据库或
-跨版本读回。四个枚举都实现了 `Default`（`Unknown` / `Unspecified`）、`Copy`、`Eq`、`Hash`
-与 serde 的 `Serialize`/`Deserialize`。
+前三个枚举采用 `#[repr(u8)]` 并显式分配判别值，序列化具备跨版本二进制稳定性。所有枚举均实现 `Default`、`Copy`、`Eq`、`Hash` 以及 serde `Serialize` / `Deserialize`。
 
 == `LyricsRawTypes`
 
-*输入*格式：描述一段文本「长什么样」。由 `get_lyrics_types()` 检测得到，
-也是 `parse()` 的第二个参数。
+描述**输入文本**的形态特征。作为 `get_lyrics_types()` 的返回值，以及 `parse()` 的指定格式参数。
 
 [cols="1,1,4"]
 |===
 | 变体 | 判别值 | 说明
 
 | `Unknown` | 0 | 无法识别（`Default`）
-| `LyricifySyllable` | 1 | Lyricify 逐字格式
-| `LyricifyLines` | 2 | Lyricify 逐行格式
-| `Lrc` | 3 | 标准 LRC
-| `Qrc` | 4 | QQ 音乐逐字歌词正文
-| `Krc` | 5 | 酷狗逐字歌词正文
-| `Yrc` | 6 | 网易云逐字歌词正文
-| `Ttml` | 7 | TTML（Apple Music 逐字歌词）
-| `Spotify` | 8 | Spotify Color Lyrics JSON
-| `Musixmatch` | 9 | Musixmatch 宏调用 JSON
-| `QrcFull` | 10 | QRC 的 XML *信封*：`<QrcInfos>…<Lyric_1 LyricContent="…"/>`
-| `YrcFull` | 11 | 网易云接口返回的 *信封* JSON：`{"yrc":{"lyric":"…"}}`
-| `AppleJson` | 12 | Apple Music API 的 *信封* JSON：`{"data":[{"attributes":{"ttml":"…"}}]}`
+| `LyricifySyllable` | 1 | Lyricify 逐字文本
+| `LyricifyLines` | 2 | Lyricify 逐行文本
+| `Lrc` | 3 | 标准 LRC 文本
+| `Qrc` | 4 | QQ 音乐逐字正文
+| `Krc` | 5 | 酷狗逐字正文
+| `Yrc` | 6 | 网易云逐字正文
+| `Ttml` | 7 | TTML XML 格式（Apple Music 逐字）
+| `Spotify` | 8 | Spotify Color Lyrics JSON 载荷
+| `Musixmatch` | 9 | Musixmatch API 响应 JSON
+| `QrcFull` | 10 | QRC XML 信封：`<QrcInfos>...<Lyric_1 LyricContent="..."/>`
+| `YrcFull` | 11 | 网易云接口返回的 JSON 信封：`{"yrc":{"lyric":"..."}}`
+| `AppleJson` | 12 | Apple Music API 返回的 JSON 信封：`{"data":[{"attributes":{"ttml":"..."}}]}`
 |===
 
 [IMPORTANT]
 ====
-三个信封类型（`QrcFull` / `YrcFull` / `AppleJson`）只能被*检测*，不能被*解析*：
-`parse()` 对它们返回 `None`。这与上游 C# 行为一致——信封里裹着的才是歌词文本，
-需要调用方先取出来再解析。仓库内的各平台 Provider 已经替你做了这一步
-（例如 QQ 音乐 Provider 会自动展开 QRC XML）。
+三个信封格式（`QrcFull`、`YrcFull`、`AppleJson`）仅能被类型检测识别，无法直接由 `parse()` 解析（返回 `None`）。调用方必须先从信封结构中提取内嵌歌词。各平台的 Provider 已完成这一展开步骤。
 ====
 
 == `LyricsTypes`
 
-*输出*格式，也用来表示一份 `LyricsData` 的来源格式（`FileInfo::lyrics_type`）。
-`generate_string()` 的第二个参数。
+描述**输出目标格式**或已解析 `LyricsData` 的格式归属（`FileInfo::lyrics_type`）。作为 `generate_string()` 的目标参数。
 
 [cols="1,1,1,3"]
 |===
-| 变体 | 判别值 | 可生成 | 说明
+| 变体 | 判别值 | 支持生成 | 说明
 
 | `Unknown` | 0 | -- | 未知（`Default`）
-| `LyricifySyllable` | 1 | ✓ | Lyricify 逐字
-| `LyricifyLines` | 2 | ✓ | Lyricify 逐行
-| `Lrc` | 3 | ✓ | 标准 LRC
-| `Qrc` | 4 | ✓ | QQ 音乐逐字
-| `Krc` | 5 | ✓ | 酷狗逐字
-| `Yrc` | 6 | ✓ | 网易云逐字
-| `Ttml` | 7 | -- | 仅作来源标记，没有生成器
-| `Spotify` | 8 | -- | 仅作来源标记，没有生成器
-| `Musixmatch` | 9 | -- | 仅作来源标记，没有生成器
+| `LyricifySyllable` | 1 | ✓ | 导出 Lyricify 逐音节格式
+| `LyricifyLines` | 2 | ✓ | 导出 Lyricify 逐行格式
+| `Lrc` | 3 | ✓ | 导出标准 LRC 逐行格式
+| `Qrc` | 4 | ✓ | 导出 QQ 音乐逐字格式
+| `Krc` | 5 | ✓ | 导出酷狗逐字格式
+| `Yrc` | 6 | ✓ | 导出网易云逐字格式
+| `Ttml` | 7 | -- | 仅作来源标记，无生成器
+| `Spotify` | 8 | -- | 仅作来源标记，无生成器
+| `Musixmatch` | 9 | -- | 仅作来源标记，无生成器
 |===
 
-[NOTE]
-====
-`generate_string()` 只实现了 6 种输出格式。传入 `Ttml` / `Spotify` / `Musixmatch` /
-`Unknown` 会直接返回 `None`——这些变体的用途是标记 `LyricsData` 从哪来，不是生成目标。
-
-即使是可生成的 6 种，也未必每次都有输出：逐字格式需要输入本身含音节数据，
-详见 link:Supported-Formats[支持的格式] 的转换矩阵。
-====
-
-`LyricsRawTypes` 可以映射到 `LyricsTypes`：
+`LyricsRawTypes` 可通过 `.lyrics_type()` 映射为对应的 `LyricsTypes`：
 
 [source,rust]
 ----
 use lyrics_helper::{LyricsRawTypes, LyricsTypes};
 
-fn main() {
-    // 信封类型映射到它所包装的格式
-    assert_eq!(LyricsRawTypes::QrcFull.lyrics_type(), LyricsTypes::Qrc);
-    assert_eq!(LyricsRawTypes::YrcFull.lyrics_type(), LyricsTypes::Yrc);
-    assert_eq!(LyricsRawTypes::AppleJson.lyrics_type(), LyricsTypes::Ttml);
-    assert_eq!(LyricsRawTypes::Unknown.lyrics_type(), LyricsTypes::Unknown);
-}
+assert_eq!(LyricsRawTypes::QrcFull.lyrics_type(), LyricsTypes::Qrc);
+assert_eq!(LyricsRawTypes::YrcFull.lyrics_type(), LyricsTypes::Yrc);
+assert_eq!(LyricsRawTypes::AppleJson.lyrics_type(), LyricsTypes::Ttml);
 ----
 
 == `SyncTypes`
 
-一份歌词的同步粒度，存在 `FileInfo::sync_types`，由解析器根据实际内容填写。
+描述歌词文档的时间同步粒度，记录于 `FileInfo::sync_types`：
 
 [cols="1,1,4"]
 |===
-| 变体 | 判别值 | 说明
+| 变体 | 判别值 | 含义
 
-| `Unknown` | 0 | 未能判定（`Default`）；例如 TTML 里既没有音节也没有行时间戳
-| `SyllableSynced` | 1 | 音节级：每个字/词都有时间
-| `LineSynced` | 2 | 行级：只有整行的时间戳
-| `MixedSynced` | 3 | 混合：部分行有音节，部分只有行时间戳
-| `Unsynced` | 4 | 无时间信息的纯文本
+| `Unknown` | 0 | 未能判定（`Default`，如无任何时间戳的纯文本）
+| `SyllableSynced` | 1 | 逐字同步：每个字/音节均具备时间戳
+| `LineSynced` | 2 | 逐行同步：仅每行整体具备时间戳
+| `MixedSynced` | 3 | 混合同步：部分行为逐字、部分行为逐行
+| `Unsynced` | 4 | 完全无同步时间的文本
 |===
-
-`MixedSynced` 最常见于两种情况：网易云 YRC 的 JSON 信息行（行级）与逐字正文混排；
-TTML 里一部分 `<p>` 带 `<span begin=…>`、另一部分只有 `begin` 属性。
 
 == `LyricsAlignment`
 
-歌词行的对唱对齐方式，存在每个 `LineInfo` 变体上。
+标记歌词行在对唱或排版时的对齐归属，存在于每个 `LineInfo` 变体上：
 
-[cols="1,4"]
+[cols="1,3"]
 |===
-| 变体 | 说明
+| 变体 | 含义
 
-| `Unspecified` | 未指定（`Default`）
-| `Left` | 左侧演唱者
-| `Right` | 右侧演唱者
+| `Unspecified` | 未指定对齐（`Default`）
+| `Left` | 主唱 / 左侧声部
+| `Right` | 合唱 / 副部 / 右侧声部
 |===
 
-解析器里只有两个来源会填它：TTML 的 `<p agent=…>`（按 `<ttm:agent>` 的类型与演唱者切换
-推导，见 link:Supported-Formats[支持的格式]）与 Lyricify Syllable 的行头数字。
-其余格式解析出的行一律是 `Unspecified`。
-
-对 QRC、LRC、KRC、YRC 这类没有分边字段的格式，可以在解析后调用
-`helpers::conventions::apply_speaker_labels`，从转录里写的 `歌手名：` 标签读出分边：
-署名里第一位是 `Left`，其余是 `Right`，见 link:Helpers[辅助工具]。
-
-== 相关页面
-
-* link:API-Reference[API 概览] -- 顶层函数
-* link:API-Data-Structures[数据结构] -- 这些枚举出现在哪些字段上
-* link:Supported-Formats[支持的格式] -- 各格式详解与转换矩阵
+解析阶段仅 TTML（根据 `<ttm:agent>` 角色推导）与 Lyricify Syllable（根据行头对齐码）会解析该属性，其余格式解析默认均为 `Unspecified`。对于 LRC/QRC/YRC，可通过 `helpers::conventions::apply_speaker_labels` 从文本歌手标签推导对齐。

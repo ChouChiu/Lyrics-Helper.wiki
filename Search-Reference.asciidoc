@@ -1,10 +1,8 @@
 = 搜索类型与高级函数
 
-搜索模块的类型定义和高级函数。
-
 == `SearchResult`
 
-搜索结果结构体：
+各平台通用的搜索结果载荷：
 
 [source,rust]
 ----
@@ -13,109 +11,102 @@ pub struct SearchResult {
     pub title: String,                      // 歌曲标题
     pub artists: Vec<String>,               // 艺术家列表
     pub album: String,                      // 专辑名称
-    pub album_artists: Option<Vec<String>>, // 专辑艺术家
-    pub duration_ms: Option<i32>,           // 时长（毫秒）
-    pub match_type: Option<MatchType>,      // 匹配度
-    pub id: String,                         // 平台歌曲 ID
-    pub numeric_id: Option<i64>,            // 数字 ID（部分平台）
+    pub album_artists: Option<Vec<String>>, // 专辑艺术家列表
+    pub duration_ms: Option<i32>,           // 歌曲时长（毫秒，AMLL TTML DB 固定为 None）
+    pub match_type: Option<MatchType>,      // 经过 compare / rank 计算后的匹配度
+    pub id: String,                         // 平台歌曲唯一 ID 或文件名
+    pub numeric_id: Option<i64>,            // 数字 ID（网易云、QQ 音乐等提供）
 }
 ----
 
-方法：
+辅助方法：
 
-[cols="1,2"]
-|===
-| 方法 | 说明
-
-| `artist() -> String`
-| 以逗号连接艺术家列表
-
-| `album_artist() -> Option<String>`
-| 以逗号连接专辑艺术家列表
-|===
+* `artist(&self) -> String`：以逗号连接全部艺术家。
+* `album_artist(&self) -> Option<String>`：以逗号连接专辑艺术家。
 
 == `MatchType`
 
-匹配度枚举：
+曲目匹配度等级，实现了 `Ord`，可直接排序比较：
 
 [cols="1,1,3"]
 |===
-| 变体 | 值 | 说明
+| 变体 | 分值 | 判定语义
 
-| `Perfect`    | 100 | 完全匹配
-| `VeryHigh`   | 99  | 非常高匹配度
-| `High`       | 95  | 高匹配度
-| `PrettyHigh` | 90  | 较高匹配度
-| `Medium`     | 70  | 中等匹配度
-| `Low`        | 30  | 低匹配度
-| `VeryLow`    | 10  | 非常低匹配度
+| `Perfect`    | 100 | 完全匹配（标题、艺术家、专辑、时长高度吻合）
+| `VeryHigh`   | 99  | 极高匹配（标题与艺术家完全一致）
+| `High`       | 95  | 高匹配
+| `PrettyHigh` | 90  | 较高匹配
+| `Medium`     | 70  | 中等匹配
+| `Low`        | 30  | 低匹配
+| `VeryLow`    | 10  | 极低匹配
 | `NoMatch`    | -1  | 不匹配
 |===
 
-`MatchType` 实现了 `Ord`，可按匹配度排序。
-
 == `Searcher` Trait
 
-所有 searcher 实现的 trait（`#[async_trait] pub trait Searcher: Sync`）。
-错误契约：`Ok(vec![])` 表示搜索请求成功但没有匹配结果，
-`Err(_)` 表示请求失败（网络不通、被限流、命中 captcha、平台返回业务错误码等）。
-
-必须实现的方法（以下为 `crates/lyrics-search/src/searchers/searcher.rs` 的原文摘录）：
+所有平台搜索客户端统一实现的 trait：
 
 [source,rust]
 ----
-fn name(&self) -> &str;                // 内部标识名
-fn display_name(&self) -> &str;        // 显示名
-fn searcher_type(&self) -> Searchers;  // 平台类型
+#[async_trait]
+pub trait Searcher: Sync {
+    fn name(&self) -> &str;
+    fn display_name(&self) -> &str;
+    fn searcher_type(&self) -> Searchers;
 
-async fn search_for_results_str(
-    &self,
-    search_string: &str,
-) -> Result<Vec<SearchResult>, SearchError>;
+    async fn search_for_results_str(
+        &self,
+        search_string: &str,
+    ) -> Result<Vec<SearchResult>, SearchError>;
+
+    async fn search_for_results(
+        &self,
+        track: &TrackMetadata,
+    ) -> Result<Vec<SearchResult>, SearchError> {
+        // 默认按 "{title} {artist} {album}" 拼接后调用 search_for_results_str
+    }
+}
 ----
 
-另有带默认实现的 `async fn search_for_results(&self, track: &TrackMetadata) -> Result<Vec<SearchResult>, SearchError>`：
-默认实现按 `"{title} {artist} {album}"` 拼接查询串（`" - "` 与 `", "` 会被替换为空格），
-再转调 `search_for_results_str`，因此自定义 searcher 通常只需实现 `search_for_results_str`。
-`AmllTtmlDbSearcher` 覆盖了它，只用曲名与艺术家搜索：歌词库的关键词须全部命中，带上各平台
-写法不一的专辑名反而会漏掉结果。
+错误契约：
+* `Ok(vec![])`：请求成功，但平台未返回匹配条目。
+* `Err(SearchError)`：请求执行失败（网络中断、超时、限流、验证码或服务端业务报错）。
 
 == `SearchError`
 
-搜索与歌词获取共用的 crate 级错误类型，门面 crate 顶层再导出为
-`lyrics_helper::SearchError`：
+搜索与歌词抓取过程中产生的错误类型：
 
 [cols="1,3"]
 |===
-| 变体 | 含义
+| 变体 | 触发条件
 
 | `Http(reqwest::Error)`
-| 网络请求失败或响应体按目标类型解码失败（0.5 起为 reqwest 0.13 的类型）
+| 网络连接中断、超时，或响应流在按目标类型解码时失败（0.5 起为 reqwest 0.13 类型）
 
 | `Json(serde_json::Error)`
-| 响应文本不是合法 JSON
+| 平台响应的内容不是合法 JSON 文本
 
 | `Status(u16)`
-| 服务端返回非 2xx 状态码
+| 服务端返回 4xx/5xx 等非 2xx HTTP 状态码（如 429 Too Many Requests）
 
 | `Api(String)`
-| HTTP 成功但平台返回业务错误（消息含原始错误码）
+| HTTP 请求成功，但平台返回了业务级错误码或失败说明
 
 | `Captcha`
-| 命中验证码风控（Musixmatch 401 + captcha）
+| 命中反爬风控或人机验证（如 Musixmatch 401 Captcha）
 
 | `Payload(String)`
-| 响应内容格式不符（base64 / UTF-8 解码失败等）
+| 响应体数据结构破损，例如 Base64 或 UTF-8 解码失败
 
 | `InvalidConfig(String)`
-| 传入的配置非法
+| 传入的客户端参数非法（如镜像 URL 不是合法 HTTP/HTTPS 地址）
 |===
 
 [source,rust]
 ----
+use lyrics_helper::models::TrackMetadata;
 use lyrics_helper::searchers::netease::NeteaseSearcher;
 use lyrics_helper::searchers::search_for_best_result;
-use lyrics_helper::models::TrackMetadata;
 use lyrics_helper::SearchError;
 
 let mut track = TrackMetadata::new();
@@ -125,16 +116,14 @@ track.ensure_artists();
 
 match search_for_best_result(&NeteaseSearcher, &track).await {
     Ok(Some(best)) => println!("{}", best.title),
-    Ok(None) => println!("搜索成功但没有结果"),
-    Err(SearchError::Status(429)) => println!("被限流"),
-    Err(SearchError::Captcha) => println!("命中验证码"),
-    Err(error) => println!("搜索失败: {error}"),
+    Ok(None) => println!("无结果"),
+    Err(SearchError::Status(429)) => eprintln!("被限流"),
+    Err(SearchError::Captcha) => eprintln!("触发验证码"),
+    Err(err) => eprintln!("搜索异常: {err}"),
 }
 ----
 
 == `Searchers` 枚举
-
-平台类型枚举：
 
 [source,rust]
 ----
@@ -147,47 +136,15 @@ pub enum Searchers {
     AppleMusic,
     Spotify,
     LRCLIB,
-    AmllTtmlDb, // 0.5 新增
+    AmllTtmlDb,
 }
 ----
 
-穷举 `match` 这个枚举的代码在 0.5 需要为 `AmllTtmlDb` 补一个分支。
-
-== 高级搜索函数
-
-=== `search_with_refinement`
-
-渐进式搜索：先尝试精确匹配，失败后逐步放宽条件。
-
-[source,rust]
-----
-pub async fn search_with_refinement(
-    searcher: &dyn Searcher,
-    track: &TrackMetadata,
-    full_search: bool,        // true: 收集所有匹配级别的结果
-) -> Result<Vec<SearchResult>, SearchError>
-----
-
-返回 `Ok(vec![])` 表示所有查询层都成功但没有结果；全部层都没有结果、且至少一层失败时
-返回 `Err`（最后一次错误）。
-
-[source,rust]
-----
-use lyrics_helper::searchers::netease::NeteaseSearcher;
-use lyrics_helper::searchers::search_with_refinement;
-use lyrics_helper::models::TrackMetadata;
-
-let mut track = TrackMetadata::new();
-track.title = Some("晴天".to_string());
-track.artist = Some("周杰伦".to_string());
-track.ensure_artists();
-
-let results = search_with_refinement(&NeteaseSearcher, &track, true)
-    .await
-    .expect("搜索失败");
-----
+== 匹配打分与渐进式搜索
 
 === `search_for_best_result`
+
+执行两趟搜索策略（先精确、再宽松）并返回匹配等级最高的结果：
 
 [source,rust]
 ----
@@ -197,12 +154,9 @@ pub async fn search_for_best_result(
 ) -> Result<Option<SearchResult>, SearchError>
 ----
 
-两段式搜索（先不完整、再完整）。`Ok(Some(_))` 为最佳结果，`Ok(None)` 表示搜索成功
-但没有结果，两趟都失败且没有结果时返回 `Err`。
-
 === `search_for_best_result_with_match`
 
-带最低匹配度阈值的搜索。
+在 `search_for_best_result` 基础上增加最低匹配度过滤，低于指定等级的结果返回 `Ok(None)`：
 
 [source,rust]
 ----
@@ -213,69 +167,24 @@ pub async fn search_for_best_result_with_match(
 ) -> Result<Option<SearchResult>, SearchError>
 ----
 
-[source,rust]
-----
-use lyrics_helper::searchers::compare_helper::MatchType;
-use lyrics_helper::searchers::netease::NeteaseSearcher;
-use lyrics_helper::searchers::search_for_best_result_with_match;
-use lyrics_helper::models::TrackMetadata;
-use lyrics_helper::SearchError;
+=== `search_with_refinement`
 
-let mut track = TrackMetadata::new();
-track.title = Some("晴天".to_string());
-track.artist = Some("周杰伦".to_string());
-track.ensure_artists();
-
-// 只接受 Medium 以上匹配度
-match search_for_best_result_with_match(&NeteaseSearcher, &track, MatchType::Medium).await {
-    Ok(Some(best)) => println!("最佳匹配: {} ({:?})", best.title, best.match_type),
-    Ok(None) => println!("搜索成功但没有达到 Medium 的结果"),
-    Err(error) => println!("搜索失败: {error}"),
-}
-----
-
-=== `compare_track`
-
-比较 TrackMetadata 与搜索结果的匹配度。
+根据元数据生成从精确到模糊的多级查询，逐层尝试搜索：
 
 [source,rust]
 ----
-pub fn compare_track(
+pub async fn search_with_refinement(
+    searcher: &dyn Searcher,
     track: &TrackMetadata,
-    result_title: Option<&str>,
-    result_artists: &[String],
-    result_album: Option<&str>,
-    result_album_artists: &[String],
-    result_duration_ms: Option<i32>,
-) -> MatchType
+    full_search: bool,
+) -> Result<Vec<SearchResult>, SearchError>
 ----
 
-=== 辅助函数
+* `full_search = true`：执行所有层级的查询并汇总全部去重结果。
+* `full_search = false`：一旦某层查询返回有效条目即刻返回，不再执行后续更模糊的查询。
 
-[cols="1,3"]
-|===
-| 函数 | 说明
+=== 打分与排序工具
 
-| `build_search_string(track: &TrackMetadata) -> String`
-| 构建搜索查询字符串 "{title} {artist} {album}"
-
-| `build_refinement_queries(track: &TrackMetadata) -> Vec<String>`
-| 构建渐进式查询列表（从精确到宽泛）
-
-| `strip_feat(title: &str) -> String`
-| 移除标题中的 "(feat. xxx)" 部分
-
-| `compare_track_result(track: &TrackMetadata, result: &SearchResult) -> MatchType`
-| 用一条 `SearchResult` 的字段调用 `compare_track`
-
-| `rank_by_match(results: &mut [SearchResult], track: &TrackMetadata)`
-| 给每条结果写入 `match_type`，再按匹配度从高到低排序
-|===
-
-以上函数都从 `lyrics_helper::searchers` 直接导出；打分与权重实现在 `searchers::compare_helper`，
-查询构建与渐进式搜索在 `searchers::refinement`。
-
-== 相关页面
-
-* link:Search[搜索功能] -- 搜索功能概览
-* link:API-Data-Structures[数据结构] -- TrackMetadata 详解
+* `compare_track(track, title, artists, album, album_artists, duration_ms) -> MatchType`：基于编辑距离与最长公共子序列计算单条结果的匹配度分值。
+* `rank_by_match(results: &mut [SearchResult], track: &TrackMetadata)`：计算列表中每条结果的 `match_type` 并按匹配度从高到低就地排序。
+* `strip_feat(title: &str) -> String`：剔除歌曲标题中的 `(feat. ...)` 附加信息。

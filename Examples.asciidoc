@@ -1,8 +1,10 @@
 = 使用示例
 
-== 解析歌词
+全部示例代码均内嵌测试数据，可直接复制运行。
 
-=== 自动检测格式
+== 解析与数据读取
+
+=== 自动识别并解析
 
 [source,rust]
 ----
@@ -10,37 +12,31 @@ use lyrics_helper::parse_auto;
 
 fn main() {
     let content = "[00:12.00]Hello World\n[00:15.50]Second line";
-    let data = parse_auto(content).unwrap();
+    let data = parse_auto(content).expect("识别或解析失败");
 
     if let Some(lines) = &data.lines {
         for line in lines {
-            // text_from_any() 适用于所有 LineInfo 变体
             println!("{}", line.text_from_any());
         }
     }
 }
 ----
 
-仓库在 `crates/lyrics-helper/tests/test_data/` 下提供了完整的示例数据（`LrcDemo.txt`、`QrcDemo.txt`、`KrcDemo.txt`、`YrcDemo.txt`、`LyricifySyllableDemo.txt`、`MusixmatchDemo.txt`、`SpotifyDemo.txt`、`AppleSyllableDemo.txt` 等）。以下示例都把需要的数据直接内嵌，方便复制后独立运行。
-
-=== 指定格式解析
+=== 读取元数据与时间戳
 
 [source,rust]
 ----
 use lyrics_helper::{parse, LyricsRawTypes};
 
 fn main() {
-    let content = "[00:12.00]Hello World\n[00:15.50]Second line";
-    let data = parse(content, LyricsRawTypes::Lrc).unwrap();
+    let content = "[ti:Song Title]\n[ar:Artist Name]\n[00:12.00]Hello World";
+    let data = parse(content, LyricsRawTypes::Lrc).expect("解析失败");
 
-    // 访问歌曲元数据
     if let Some(meta) = &data.track_metadata {
-        println!("标题: {:?}", meta.title);
+        println!("曲名: {:?}", meta.title);
         println!("艺术家: {:?}", meta.artist);
-        println!("专辑: {:?}", meta.album);
     }
 
-    // 访问歌词行
     if let Some(lines) = &data.lines {
         for line in lines {
             println!("[{:?}] {}", line.start_time(), line.text_from_any());
@@ -49,35 +45,23 @@ fn main() {
 }
 ----
 
-=== 遍历逐字歌词
+=== 遍历逐字音节时间
 
 [source,rust]
 ----
-use lyrics_helper::{parse, LyricsRawTypes};
 use lyrics_helper::models::LineInfo;
+use lyrics_helper::{parse, LyricsRawTypes};
 
 fn main() {
     let content = "[0,2000]Hello(0,600) (600,400)World(1000,1000)\n\
                    [3000,2500]Second(3000,1200) (4200,200)line(4400,1100)";
-    let data = parse(content, LyricsRawTypes::Qrc).unwrap();
+    let data = parse(content, LyricsRawTypes::Qrc).expect("解析失败");
 
     if let Some(lines) = &data.lines {
         for line in lines {
-            match line {
-                LineInfo::Syllable { syllables, .. }
-                | LineInfo::FullSyllable { syllables, .. } => {
-                    for syl in syllables {
-                        println!(
-                            "  [{},{}] {}",
-                            syl.start_time(),
-                            syl.end_time(),
-                            syl.text()
-                        );
-                    }
-                }
-                LineInfo::Line { text, .. }
-                | LineInfo::FullLine { text, .. } => {
-                    println!("{}", text);
+            if let Some(syllables) = line.syllables() {
+                for syl in syllables {
+                    println!("  [{},{}] {}", syl.start_time(), syl.end_time(), syl.text());
                 }
             }
         }
@@ -85,9 +69,7 @@ fn main() {
 }
 ----
 
-=== 访问翻译和拼音
-
-翻译来自输入格式自带的翻译字段（TTML 中是 `<itunes:translation type="subtitle">`，KRC 用 `[language:]` 中的翻译数据）：
+=== 读取翻译、注音与背景和声子行
 
 [source,rust]
 ----
@@ -98,257 +80,153 @@ fn main() {
 <tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:lang="en">
   <body>
     <div>
-      <p begin="0.358" end="4.933" itunes:key="L1">
-        <span begin="0.358" end="1.694">Lately</span>
-        <span begin="1.694" end="2.181">I've</span>
-        <span begin="2.181" end="2.854">been,</span>
-      </p>
-      <p begin="5.0" end="8.0" itunes:key="L2">
-        <span begin="5.0" end="6.5">Second</span>
-        <span begin="6.5" end="8.0">line</span>
+      <p begin="0.0" end="3.0" itunes:key="L1">
+        <span begin="0.0" end="1.5">Hello</span>
+        <span begin="1.5" end="3.0" ttm:role="x-bg">(<span begin="1.5" end="3.0">echo</span>)</span>
       </p>
     </div>
   </body>
   <itunes:translations>
     <itunes:translation type="subtitle" xml:lang="zh">
-      <itunes:text for="L1">最近</itunes:text>
-      <itunes:text for="L2">第二行</itunes:text>
-    </itunes:translation>
-    <itunes:translation type="subtitle" xml:lang="ja">
-      <itunes:text for="L1">最近ずっと</itunes:text>
+      <itunes:text for="L1">你好</itunes:text>
     </itunes:translation>
   </itunes:translations>
 </tt>"#;
-    let data = parse(content, LyricsRawTypes::Ttml).unwrap();
 
-    if let Some(lines) = &data.lines {
-        for line in lines {
-            // 获取主文本
-            println!("{}", line.text_from_any().trim());
+    let data = parse(content, LyricsRawTypes::Ttml).expect("解析失败");
+    let line = &data.lines.as_ref().unwrap()[0];
 
-            // 获取中文翻译（如果存在）
-            if let Some(zh) = line.chinese_translation() {
-                println!("  翻译: {}", zh);
-            }
+    // 主文本与拼接子行的完整文本
+    println!("主文本: {}", line.text_from_any());
+    println!("完整显示: {}", line.full_text());
 
-            // 获取所有翻译
-            if let Some(trans) = line.translations() {
-                for (lang, text) in trans {
-                    println!("  [{}] {}", lang, text);
-                }
-            }
-
-            // 获取拼音/罗马音（仅当来源提供该字段时存在）
-            if let Some(rom) = line.pronunciation() {
-                println!("  拼音: {}", rom);
-            }
-        }
+    // 翻译与注音
+    if let Some(zh) = line.chinese_translation() {
+        println!("中文翻译: {zh}");
     }
-}
-----
 
-`translations()` 返回语言到译文的映射（`chinese_translation()` 相当于取其中的 `"zh"`），`pronunciation()` 读取拼音/罗马音，只有输入格式本身带该字段时才为 `Some`。
-
-=== 处理子行（背景和声）
-
-主行之外的背景和声/对唱内容存放在子行（`sub_line()`）中。QRC 解析器不会生成子行，下面用 TTML 的 `ttm:role="x-bg"` 数据演示：
-
-[source,rust]
-----
-use lyrics_helper::{parse, LyricsRawTypes};
-
-fn main() {
-    let content = r#"<?xml version="1.0" encoding="UTF-8"?>
-<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
-  <body>
-    <div>
-      <p begin="0" end="5000">
-        <span begin="0" end="2000">Main</span>
-        <span begin="2000" end="5000" ttm:role="x-bg">(<span begin="2000" end="3500">bg</span> <span begin="3500" end="5000">vocals</span>)</span>
-      </p>
-    </div>
-  </body>
-</tt>"#;
-    let data = parse(content, LyricsRawTypes::Ttml).unwrap();
-
-    if let Some(lines) = &data.lines {
-        for line in lines {
-            // full_text() 自动将子行文本附加在括号中
-            println!("{}", line.full_text());
-
-            // 也可以单独访问子行
-            if let Some(sub) = line.sub_line() {
-                println!("  子行: {}", sub.text_from_any());
-            }
-        }
+    // 伴唱子行
+    if let Some(sub) = line.sub_line() {
+        println!("子行内容: {}", sub.text_from_any());
     }
 }
 ----
 
 == 格式转换
 
-=== 逐字转 QRC
+=== 逐字格式互转
 
-QRC 是逐字格式，生成器只输出带音节的行，因此输入必须是逐字数据（QRC、KRC、YRC、TTML 逐字、Lyricify Syllable 等）。只有行级时间的 LRC 输入不会报错，但 `generate_string(..., LyricsTypes::Qrc)` 会返回 `None`：
+QRC、KRC、YRC 与 Lyricify Syllable 之间可以互相转换，音节级时间轴完整保留：
 
 [source,rust]
 ----
-use lyrics_helper::{parse, generate_string, LyricsRawTypes, LyricsTypes};
+use lyrics_helper::{generate_string, parse, LyricsRawTypes, LyricsTypes};
 
 fn main() {
     let syllable = "[4]Hel(0,600)lo(600,400) (1000,300)World(1300,700)\n\
                     [4]Second(3000,1200) (4200,200)line(4400,1100)";
     let data = parse(syllable, LyricsRawTypes::LyricifySyllable).unwrap();
+
     let qrc = generate_string(&data, LyricsTypes::Qrc).unwrap();
-    println!("{}", qrc);
+    println!("--- QRC ---\n{qrc}");
+
+    let yrc = generate_string(&data, LyricsTypes::Yrc).unwrap();
+    println!("--- YRC ---\n{yrc}");
 }
 ----
 
-=== 批量转换为所有格式
-
-`LyricifyLines`、`QRC`、`KRC`、`YRC` 都需要音节数据，所以这里用逐字输入；行级输入只会成功生成 LRC：
+=== 逐字降级为逐行 LRC
 
 [source,rust]
 ----
-use lyrics_helper::{parse_auto, generate_string, LyricsTypes};
-
-fn convert_to_all_formats(input: &str) {
-    let data = parse_auto(input).unwrap();
-
-    let formats = [
-        ("LRC", LyricsTypes::Lrc),
-        ("QRC", LyricsTypes::Qrc),
-        ("KRC", LyricsTypes::Krc),
-        ("YRC", LyricsTypes::Yrc),
-        ("LyricifySyllable", LyricsTypes::LyricifySyllable),
-        ("LyricifyLines", LyricsTypes::LyricifyLines),
-    ];
-
-    for (name, fmt) in formats {
-        match generate_string(&data, fmt) {
-            Some(output) => println!("=== {} ===\n{}\n", name, output),
-            None => println!("=== {} === (not supported)\n", name),
-        }
-    }
-}
+use lyrics_helper::{generate_string, parse, LyricsRawTypes, LyricsTypes};
 
 fn main() {
-    let syllable = "[4]Hel(0,600)lo(600,400) (1000,300)World(1300,700)\n\
-                    [4]Second(3000,1200) (4200,200)line(4400,1100)";
-    convert_to_all_formats(syllable);
-}
-----
+    let qrc = "[0,2000]Hello(0,600) (600,400)World(1000,1000)\n\
+               [3000,2500]Second(3000,1200) (4200,200)line(4400,1100)";
+    let data = parse(qrc, LyricsRawTypes::Qrc).unwrap();
 
-=== 跨格式转换（QRC -> LRC）
-
-[source,rust]
-----
-use lyrics_helper::{parse, generate_string, LyricsRawTypes, LyricsTypes};
-
-fn main() {
-    let qrc_content = "[0,2000]Hello(0,600) (600,400)World(1000,1000)\n\
-                       [3000,2500]Second(3000,1200) (4200,200)line(4400,1100)";
-    let data = parse(qrc_content, LyricsRawTypes::Qrc).unwrap();
-
-    // QRC 逐字 -> LRC 逐行（音节信息会丢失）
-    // 默认的 EndTimeOutputType::Huge 会在“与下一行间隔超过 5 秒”以及最后一行时补一个结束时间戳行
+    // 逐字降级为 LRC 逐行
     let lrc = generate_string(&data, LyricsTypes::Lrc).unwrap();
-    println!("{}", lrc);
+    println!("{lrc}");
 }
 ----
 
 == 歌词解密
 
-`decrypt_qrc()` 接受十六进制编码的加密内容，`decrypt_krc()` 接受 Base64 编码的 KRC 文件内容；两者都返回解密后的明文歌词，可以直接交给 `parse()`：
-
 [source,rust]
 ----
-use lyrics_helper::{decrypt_qrc, decrypt_krc, parse, LyricsRawTypes};
+use lyrics_helper::{decrypt_krc, decrypt_qrc, parse, LyricsRawTypes};
 
 fn main() {
-    // 解密 QRC 并解析（十六进制字符串）
-    let qrc_encrypted = "9FD341D70ACF96D59FB0C7DBB4D6DC3597BDB2000DB276840C98E56C039C7200698E953BBA404B8F7B04CF1342633627F64E04CEF5B16748696B9A64B3987B174943C1CE7EFB04A0725C8833D4ED3DA19E2B2B2EAE76F5365BE4571E7EA46C44";
-    if let Some(decrypted) = decrypt_qrc(qrc_encrypted) {
-        let data = parse(&decrypted, LyricsRawTypes::Qrc).unwrap();
-        println!("QRC: {} 行歌词", data.lines.as_ref().map_or(0, |l| l.len()));
+    // 1. QRC 解密
+    let qrc_hex = "9FD341D70ACF96D59FB0C7DBB4D6DC3597BDB2000DB276840C98E56C039C7200698E953B\
+                   BA404B8F7B04CF1342633627F64E04CEF5B16748696B9A64B3987B174943C1CE7EFB04A0\
+                   725C8833D4ED3DA19E2B2B2EAE76F5365BE4571E7EA46C44";
+    if let Some(qrc) = decrypt_qrc(qrc_hex) {
+        let data = parse(&qrc, LyricsRawTypes::Qrc).unwrap();
+        println!("QRC 解密成功: {} 行", data.lines.as_ref().unwrap().len());
     }
 
-    // 解密 KRC 并解析（Base64 字符串，内容是整个 KRC 文件）
-    let krc_encrypted = "a3JjMTidGsglTQAO96N6R6CsQj70xu/m37M169y3v7RPU+Do3QAL+VO6caa00kJo1dGLHMwLQP1Sv7SlsM90FOeOblfHU2Y=";
-    if let Some(decrypted) = decrypt_krc(krc_encrypted) {
-        let data = parse(&decrypted, LyricsRawTypes::Krc).unwrap();
-        println!("KRC: {} 行歌词", data.lines.as_ref().map_or(0, |l| l.len()));
+    // 2. KRC 解密
+    let krc_b64 = "a3JjMTidGsglTQAO96N6R6CsQj70xu/m37M169y3v7RPU+Do3QAL+VO6caa00kJo1dGLHMwLQ\
+                   P1Sv7SlsM90FOeOblfHU2Y=";
+    if let Some(krc) = decrypt_krc(krc_b64) {
+        let data = parse(&krc, LyricsRawTypes::Krc).unwrap();
+        println!("KRC 解密成功: {} 行", data.lines.as_ref().unwrap().len());
     }
 }
 ----
 
-上面两段密文按 `lyrics-crypto` 的解密流程逆向生成（QRC 段解出 QRC 歌词，KRC 段解出 KRC 歌词），可直接粘贴运行。
+== 时间偏移与跨文档对齐
 
-== 时间偏移
+=== 调整时间戳
 
 [source,rust]
 ----
-use lyrics_helper::{parse, generate_string, LyricsRawTypes, LyricsTypes};
 use lyrics_helper::helpers::offset_helper::add_offset;
+use lyrics_helper::{generate_string, parse, LyricsRawTypes, LyricsTypes};
 
 fn main() {
-    let content = "[00:12.00]Hello World\n[00:15.50]Second line";
+    let content = "[00:12.00]Hello World";
     let mut data = parse(content, LyricsRawTypes::Lrc).unwrap();
 
-    // 正值让时间戳提前，负值让时间戳延后；这里把所有歌词延后 500ms
     if let Some(lines) = &mut data.lines {
+        // 延后 500ms（负值延后，正值提前）
         add_offset(lines, -500);
     }
 
     let output = generate_string(&data, LyricsTypes::Lrc).unwrap();
-    println!("{}", output);
+    println!("{output}");
 }
 ----
 
-== 自动格式检测
+=== 跨文档逐词时间对齐
+
+将逐词文档（如 YRC）的时间迁移到排版规范的逐行歌词上：
 
 [source,rust]
 ----
-use lyrics_helper::helpers::type_helper::get_lyrics_types;
+use lyrics_helper::helpers::word_timing::apply_word_timings;
+use lyrics_helper::{LineInfo, SyllableInfo};
 
 fn main() {
-    let content = "[00:12.00]Hello World\n[00:15.50]Second line";
-    let detected = get_lyrics_types(content);
-    println!("检测到格式: {:?}", detected);
+    let mut text_lines = vec![LineInfo::new_line(
+        "Ugh, you're a monster".to_string(),
+        Some(90),
+        Some(2160),
+    )];
+
+    let word_lines = vec![LineInfo::new_syllable(vec![
+        SyllableInfo::new("Ugh".to_string(), 90, 420).into(),
+        SyllableInfo::new("you're ".to_string(), 420, 690).into(),
+        SyllableInfo::new("a ".to_string(), 690, 960).into(),
+        SyllableInfo::new("monster".to_string(), 960, 2160).into(),
+    ])];
+
+    apply_word_timings(&mut text_lines, &word_lines);
+
+    assert!(text_lines[0].is_syllable());
+    assert_eq!(text_lines[0].text_from_any(), "Ugh, you're a monster");
 }
 ----
-
-== CLI 示例
-
-项目提供了 `demo` 示例：
-
-[source,bash]
-----
-# 查看所有解析器演示
-cargo run --example demo -- parsers-demo
-
-# 解析指定文件
-cargo run --example demo -- parse crates/lyrics-helper/tests/test_data/LrcDemo.txt lrc
-
-# 格式转换（QRC/KRC/YRC 需要逐字数据，因此用带音节的文件）
-cargo run --example demo -- generate crates/lyrics-helper/tests/test_data/LyricifySyllableDemo.txt lyricify-syllable qrc
-
-# 自动检测
-cargo run --example demo -- detect crates/lyrics-helper/tests/test_data/LrcDemo.txt
-
-# 解密 QRC
-cargo run --example demo -- decrypt-qrc encrypted.qrc
-
-# 解密 KRC
-cargo run --example demo -- decrypt-krc encrypted.krc
-
-# 生成器演示
-cargo run --example demo -- generators-demo
-----
-
-== 相关页面
-
-* link:API-Reference[API 概览] -- 完整 API 说明
-* link:Search[搜索功能] -- 搜索功能示例
-* link:Decryption[歌词解密] -- 解密功能详情
-* link:Helpers[辅助工具] -- 辅助工具

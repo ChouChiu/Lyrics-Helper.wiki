@@ -1,111 +1,101 @@
 = API 概览
 
-全部 API 都通过门面 crate `lyrics-helper` 暴露，`use lyrics_helper::*;` 即可。
+门面 crate `lyrics-helper` 重新导出了子 crate 的全部公开类型与函数，通常直接使用 `use lyrics_helper::*;`。
 
-== 顶层便捷函数
-
-最常用的入口被提到了顶层：
+== 顶层快捷函数
 
 [cols="2,3"]
 |===
-| 函数 | 说明
+| 函数 / 类型 | 说明
 
-| `parse_auto(input: &str) -> Option<LyricsData>`
-| 自动检测格式并解析
+| `parse_auto(input) -> Option<LyricsData>`
+| 自动识别格式并解析
 
-| `parse(input: &str, raw_type: LyricsRawTypes) -> Option<LyricsData>`
+| `parse(input, raw_type) -> Option<LyricsData>`
 | 按指定格式解析
 
-| `parser_for(raw_type: LyricsRawTypes) -> Option<&'static dyn LyricsParser>`
-| 取某种格式的解析器；信封类型与 `Unknown` 没有解析器
+| `parser_for(raw_type) -> Option<&'static dyn LyricsParser>`
+| 获取指定格式的解析器实例；信封格式及 `Unknown` 返回 `None`
 
-| `generate_string(data: &LyricsData, lyrics_type: LyricsTypes) -> Option<String>`
-| 生成指定格式的文本
+| `generate_string(data, lyrics_type) -> Option<String>`
+| 将歌词数据导出为目标格式文本
 
-| `generator_for(lyrics_type: LyricsTypes) -> Option<&'static dyn LyricsGenerator>`
-| 取某种格式的生成器；TTML、Spotify、Musixmatch 只能解析，没有生成器
+| `generator_for(lyrics_type) -> Option<&'static dyn LyricsGenerator>`
+| 获取指定格式的生成器实例；无对应生成器的格式返回 `None`
 
-| `decrypt_qrc(encrypted: &str) -> Option<String>`
-| 解密 QQ 音乐 QRC 密文（十六进制）
+| `decrypt_qrc(encrypted) -> Option<String>`
+| 解密 QQ 音乐十六进制 QRC 密文
 
-| `decrypt_krc(encrypted: &str) -> Option<String>`
-| 解密酷狗 KRC 密文（Base64）
+| `decrypt_krc(encrypted) -> Option<String>`
+| 解密酷狗 Base64 编码的 KRC 密文
 
 | `QrcDecrypter` / `KrcDecrypter`
-| 实现 `LyricsDecrypter` 的解密器，失败时返回带原因的 `DecryptError`
+| 实现 `LyricsDecrypter` 的解密器类型，失败时返回具体 `DecryptError`
 |===
 
-这些函数都用 `Option` 表示失败，不会 panic。返回 `None` 的含义各不相同，
-详见 link:API-Functions[解析 / 生成 / 解密]。
-
-== 模块地图
-
-门面把各子 crate 挂在下面这些路径上：
+== 模块组织与路径
 
 [cols="2,3"]
 |===
 | 路径 | 内容
 
 | `lyrics_helper::{LyricsData, LineInfo, SyllableItem, …}`
-| `lyrics-core` 的模型与枚举（glob re-export，直接在顶层）
+| 核心数据模型与枚举（重导出自 `lyrics-core`）
 
 | `lyrics_helper::helpers::*`
-| 类型检测、字符串/时间/中文工具、歌词优化、书写约定、逐词计时 -- 见 link:Helpers[辅助工具]
+| 格式检测、时间偏移、中文转换、书写约定、逐词计时与优化器
 
 | `lyrics_helper::traits::*`
-| `LyricsParser` / `LyricsGenerator` / `LyricsDecrypter`
+| `LyricsParser`、`LyricsGenerator`、`LyricsDecrypter` 及 `DecryptError`
 
 | `lyrics_helper::parsers::parsers::*`
-| 每种格式的解析器模块（`lrc_parser`、`qrc_parser`、`ttml_parser` …）与解析器类型（`LrcParser` …）
+| 各格式独立解析器模块（如 `lrc_parser`、`qrc_parser` 等）
 
 | `lyrics_helper::parsers::xml_utils`
-| QRC XML 信封的清洗与查找
+| QRC XML 信封的提取与清洗
 
 | `lyrics_helper::generators::*`
-| 每种格式的生成器模块（`lrc_generator` 与 `lyricify_lines_generator` 另有带选项的 `generate_with_options`）与生成器类型（`LrcGenerator` …）
+| 各格式独立生成器模块
 
 | `lyrics_helper::decrypter::*`
-| QRC/KRC 解密、网易云 eapi 参数加密（路径为 `decrypter::decrypter::{qrc, krc, netease}`）
+| QRC/KRC 解密与网易云 eapi 参数加密实现
 
 | `lyrics_helper::searchers::*` ^[search]^
-| `Searcher` trait、9 个歌词源的实现、匹配度计算与高级搜索函数
+| 各平台搜索客户端、打分与渐进式搜索函数
 
 | `lyrics_helper::providers::web::*` ^[search]^
-| 各平台的 HTTP 客户端（搜索、取歌词）
+| 底层平台 HTTP 接口客户端
 
 | `lyrics_helper::SearchError` ^[search]^
-| 搜索层唯一的错误类型
+| 搜索层统一错误类型
 |===
 
-^[search]^ 需要 `search` feature（默认开启）。
+^[search]^ 标记项需要启用默认的 `search` feature。
 
-== 按任务索引
+== 功能索引
 
 [cols="2,3"]
 |===
-| 我想…… | 看这里
+| 操作需求 | 参考文档
 
-| 解析一段歌词文本
+| 解析指定或未知格式的歌词
 | link:Getting-Started[快速开始]、link:API-Functions[解析 / 生成 / 解密]
 
-| 知道某个字段/方法是什么
+| 查阅字段定义、变体与方法
 | link:API-Data-Structures[数据结构]、link:API-Enums[枚举类型]
 
-| 搞清楚哪种格式能转成哪种
-| link:Supported-Formats[支持的格式] 的转换矩阵
+| 查阅格式转换规则与兼容矩阵
+| link:Supported-Formats[支持的格式]
 
-| 从平台搜歌并拿歌词
+| 在线检索歌曲与抓取歌词
 | link:Search[搜索功能]、link:Search-Reference[搜索类型与高级函数]
 
-| 解密 QRC / KRC
+| 解密 QRC 与 KRC
 | link:Decryption[歌词解密]
 
-| 做繁简转换、时间偏移、歌词优化
+| 时间校准、繁简转换与书写约定
 | link:Helpers[辅助工具]
 
-| 看完整的可运行代码
-| link:Examples[使用示例]
-
-| 升级版本
-| link:Migration-0.5[从 0.4 升级到 0.5]、link:Migration-0.4[从 0.3 升级到 0.4]、link:Migration-0.3[从 0.2 升级到 0.3]、link:Migration-0.2[从 0.1 升级到 0.2]
+| 版本升级指南
+| link:Migration-0.5[从 0.4 升级到 0.5]、link:Migration-0.4[从 0.3 升级到 0.4]
 |===

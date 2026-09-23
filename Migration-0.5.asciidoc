@@ -348,10 +348,3 @@ assert_eq!(line.chinese_translation(), Some("你好"));
 六个 crate 从仓库根目录移到了 `crates/` 下。从 crates.io 或 `git` 依赖的项目不受影响（cargo
 会在仓库里按包名找到它）；用本地 `path` 依赖某个子 crate 的，要把路径改成
 `crates/lyrics-helper` 这样的形式。
-
-== 相关页面
-
-* link:Migration-0.4[从 0.3 升级到 0.4] -- 移除聚合缓存、LRCLIB 结构合并、KRC 解密修复
-* link:Migration-0.3[从 0.2 升级到 0.3] -- 搜索层错误契约与 `SyllableItem` 相等语义
-* link:API-Data-Structures[数据结构] -- `LineInfo` 当前定义
-* link:Supported-Formats[支持的格式] -- QRC 行头与音节标签

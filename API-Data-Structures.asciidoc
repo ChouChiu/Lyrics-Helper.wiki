@@ -1,75 +1,74 @@
 = 数据结构
 
-核心数据结构详解。
-
 == `LyricsData`
 
-歌词数据的顶层容器：
+歌词顶级模型容器：
 
 [source,rust]
 ----
 pub struct LyricsData {
-    pub file: Option<FileInfo>,           // 文件格式信息
-    pub lines: Option<Vec<LineInfo>>,     // 歌词行列表
-    pub writers: Option<Vec<String>>,     // 歌词作者列表
-    pub track_metadata: Option<TrackMetadata>,  // 歌曲元数据
+    pub file: Option<FileInfo>,                 // 文件格式及同步属性
+    pub lines: Option<Vec<LineInfo>>,           // 歌词行列表
+    pub writers: Option<Vec<String>>,           // 歌词作者列表
+    pub track_metadata: Option<TrackMetadata>,  // 关联歌曲元数据
 }
 ----
 
-== `FileInfo`
-
-文件格式和同步类型信息：
+== `FileInfo` 与 `AdditionalFileInfo`
 
 [source,rust]
 ----
 pub struct FileInfo {
-    #[serde(rename = "type")]                 // 序列化后字段名为 "type"
-    pub lyrics_type: LyricsTypes,             // 歌词格式类型
-    pub sync_types: SyncTypes,                // 同步类型
-    pub additional_info: Option<AdditionalFileInfo>,  // 格式附加信息
+    #[serde(rename = "type")]
+    pub lyrics_type: LyricsTypes,
+    pub sync_types: SyncTypes,
+    pub additional_info: Option<AdditionalFileInfo>,
 }
 ----
 
-`AdditionalFileInfo` 是 tagged union，有三种变体：`General`（通用属性）、`Krc`（KRC 哈希）、`Spotify`（Spotify 元数据）。
+`AdditionalFileInfo` 为枚举类型，包含三种变体：
+* `General(HashMap<String, String>)`：通用属性键值对。
+* `Krc(KrcAdditionalInfo)`：KRC 的专属解密特征与哈希信息。
+* `Spotify(SpotifyAdditionalInfo)`：Spotify 的原生元数据。
 
 == `LineInfo`
 
-歌词行信息，**enum 类型**，有四种变体：
+歌词行核心枚举，包含四种变体：
 
 [source,rust]
 ----
 pub enum LineInfo {
-    // 简单行 -- 纯文本 + 可选时间戳
+    // 基础行：纯文本 + 可选起止时间
     Line {
         text: String,
-        start_time: Option<i32>,     // 毫秒
-        end_time: Option<i32>,       // 毫秒
+        start_time: Option<i32>,
+        end_time: Option<i32>,
         alignment: LyricsAlignment,
         sub_line: Option<Box<LineInfo>>,
     },
-    // 音节行 -- 多个音节组成；行时间可选，None 时回退到首尾音节
+    // 音节行：音节列表；行起止时间可选（为 None 时回退至首尾音节时间）
     Syllable {
         syllables: Vec<SyllableItem>,
-        start_time: Option<i32>,     // 毫秒；None 时取首个音节的开始时间
-        end_time: Option<i32>,       // 毫秒；None 时取末尾音节的结束时间
+        start_time: Option<i32>,
+        end_time: Option<i32>,
         alignment: LyricsAlignment,
         sub_line: Option<Box<LineInfo>>,
     },
-    // 完整行 -- 简单行 + 翻译 + 拼音
+    // 完整基础行：基础行 + 多语言翻译 + 注音
     FullLine {
         text: String,
         start_time: Option<i32>,
         end_time: Option<i32>,
         alignment: LyricsAlignment,
         sub_line: Option<Box<LineInfo>>,
-        translations: HashMap<String, String>,  // 键为语言代码，如 "zh"
+        translations: HashMap<String, String>,
         pronunciation: Option<String>,
     },
-    // 完整音节行 -- 音节行 + 翻译 + 拼音
+    // 完整音节行：音节行 + 多语言翻译 + 注音
     FullSyllable {
         syllables: Vec<SyllableItem>,
-        start_time: Option<i32>,     // 毫秒；None 时取首个音节的开始时间
-        end_time: Option<i32>,       // 毫秒；None 时取末尾音节的结束时间
+        start_time: Option<i32>,
+        end_time: Option<i32>,
         alignment: LyricsAlignment,
         sub_line: Option<Box<LineInfo>>,
         translations: HashMap<String, String>,
@@ -78,180 +77,61 @@ pub enum LineInfo {
 }
 ----
 
-=== 构造
+=== 构造函数
 
-[cols="1,2"]
-|===
-| 构造函数 | 产生的变体
+* `new_line(text, start, end)` / `new_line_simple(text)` / `new_line_with_time(text, start)`
+* `new_syllable(syllables)`：行时间为 `None`，起止时间取首尾音节。
+* `new_syllable_with_time(syllables, start, end)`：显式指定独立的行起止时间（用于 QRC/KRC 行头时长）。
+* `new_full_line(text, start, end, translations, pronunciation)`
+* `new_full_syllable(syllables, translations, pronunciation)`
 
-| `LineInfo::new_line(text, start_time, end_time)`
-| `Line`，时间为 `Option<i32>`
-
-| `LineInfo::new_line_simple(text)`
-| `Line`，无时间
-
-| `LineInfo::new_line_with_time(text, start_time)`
-| `Line`，只有开始时间
-
-| `LineInfo::new_syllable(syllables)`
-| `Syllable`，行时间为 `None`（回退到首尾音节）
-
-| `LineInfo::new_syllable_with_time(syllables, start_time, end_time)`
-| `Syllable`，行时间为给定的 `Option<i32>`
-
-| `LineInfo::new_full_line(text, start, end, translations, pronunciation)`
-| `FullLine`
-
-| `LineInfo::new_full_syllable(syllables, translations, pronunciation)`
-| `FullSyllable`，行时间为 `None`（回退到首尾音节）
-|===
-
-构造出来的行 `alignment` 为 `Unspecified`、`sub_line` 为 `None`，之后可用
-`set_alignment()` / `set_sub_line()` 补上。
-
-[NOTE]
-====
-0.5 起 `Syllable` / `FullSyllable` 自带行时间：QRC 行头 `[开始时间,时长]` 写的整行
-时长会保留下来，字段为 `None` 时才回退到首尾音节。行时间与音节时间相互独立——
-末个音节唱完不等于这行该消失。详见 link:Migration-0.5[从 0.4 升级到 0.5]。
-====
-
-=== 读取文本与时间
+=== 文本与时间读取
 
 [cols="1,2"]
 |===
 | 方法 | 说明
 
 | `text() -> &str`
-| 行文本；*音节行返回空串*（音节行没有独立的文本字段）
+| 获取行文本。**注意：音节行内部没有独立文本字段，此方法返回空字符串**。
 
 | `text_from_any() -> String`
-| 任意变体都能取到文本：音节行由音节列表拼接
+| 通用文本读取：基础行返回其文本，音节行自动拼接所有音节字符。
 
 | `full_text() -> String`
-| 含子行的完整显示串：子行文本去掉外层括号后以 `(…)` 附加，
-  子行开始时间早于主行时前置
+| 包含子行（背景和声）的完整显示文本。子行文字以括号追加；若子行先于主行开始，则前置显示。
 
-| `start_time() / end_time() -> Option<i32>`
-| 行首尾时间；音节行优先取行时间，行时间为 `None` 时取第一个/最后一个音节
+| `start_time() -> Option<i32>`
+| 行开始时间。音节行优先返回自身行时间，为 `None` 时回退至首个音节的开始时间。
+
+| `end_time() -> Option<i32>`
+| 行结束时间。音节行优先返回自身行时间，为 `None` 时回退至末尾音节的结束时间。
 
 | `duration() -> Option<i32>`
-| 首尾都有时才返回 `Some`
+| 持续时长（`end_time - start_time`）；仅当起止时间皆具备时返回 `Some`。
 
-| `start_time_or_zero() -> i32`
-| 没有开始时间时返回 0
-
-| `start_time_with_sub_line()` / `end_time_with_sub_line()` / `duration_with_sub_line()`
-| 把子行一并算进去的首尾时间与时长
-
-| `LineInfo::text_from_syllables(&[SyllableItem]) -> String`
-| 关联函数：直接拼接一组音节的文本
+| `start_time_with_sub_line()` / `end_time_with_sub_line()`
+| 结合子行时间后的极值范围。
 |===
 
-=== 音节、子行、对齐
-
-[cols="1,2"]
-|===
-| 方法 | 说明
-
-| `is_syllable() -> bool`
-| 是否为 `Syllable` / `FullSyllable`
-
-| `is_full() -> bool`
-| 是否为 `FullLine` / `FullSyllable`（即带翻译与拼音）
-
-| `syllables() -> Option<&[SyllableItem]>`
-| 音节切片，非音节行返回 `None`
-
-| `syllables_mut() -> Option<&mut Vec<SyllableItem>>`
-| 可变音节列表
-
-| `sub_line() -> Option<&LineInfo>`
-| 子行（背景和声）
-
-| `sub_line_mut() -> Option<&mut LineInfo>`
-| 子行的可变引用（0.4.0 新增）
-
-| `set_sub_line(Option<Box<LineInfo>>)`
-| 设置子行
-
-| `take_sub_line() -> Option<Box<LineInfo>>`
-| 取走子行，原位置留 `None`
-
-| `alignment()` / `set_alignment(LyricsAlignment)`
-| 读写对齐方式
-|===
-
-=== 翻译与拼音
-
-只有 `FullLine` / `FullSyllable` 有这两项，其余变体一律返回 `None`。
-
-[cols="1,2"]
-|===
-| 方法 | 说明
-
-| `translations() -> Option<&HashMap<String, String>>`
-| 翻译映射，键是语言代码
-
-| `translations_mut() -> Option<&mut HashMap<String, String>>`
-| 可变翻译映射
-
-| `chinese_translation() -> Option<&str>`
-| 取键为 `"zh"` 的翻译
-
-| `set_chinese_translation(Option<String>)`
-| 写 `"zh"`；传 `None` 或空串则删除该键
-
-| `pronunciation() -> Option<&str>`
-| 拼音/注音
-
-| `to_full_line(translations, pronunciation) -> Self`
-| `Line` -> `FullLine`，`Syllable` -> `FullSyllable`，其余原样返回
-
-| `to_full_syllable(translations, pronunciation) -> Self`
-| 只把 `Syllable` -> `FullSyllable`，其余原样返回
-|===
-
-=== 相等与排序语义
+=== 排序与比较语义
 
 [WARNING]
 ====
-`LineInfo` 的 `PartialEq` / `Eq` / `Ord` *只比较开始时间*，忽略文本、音节与子行。
-这是给 `sort()` 用的排序语义（对应上游 C# 的 `IComparable`），不是「内容相同」。
+`LineInfo` 实现的 `PartialEq`、`Eq` 与 `Ord` **仅比较 `start_time`**，完全忽略文本内容、音节切分与子行。这是为了支持 `lines.sort()` 的时间轴排序语义（对应上游 C# 的 `IComparable`）。
 
-因此 `lines.contains(&some_line)`、`lines.dedup()` 会按时间判定，
-多半不是你想要的；判断内容是否相同请自己比较 `text_from_any()` 等字段。
-
-两个都没有开始时间的行比较结果是 `Ordering::Equal`。
+因此切勿使用 `lines.contains(&line)` 或 `lines.dedup()` 判断歌词内容是否重复；如有需要应显式比对 `text_from_any()`。两个均无开始时间的行判定为相等。
 ====
 
-[source,rust]
-----
-use lyrics_helper::LineInfo;
+=== 伴唱子行与翻译
 
-fn main() {
-    let mut lines = vec![
-        LineInfo::new_line_with_time("第二句".to_string(), 2000),
-        LineInfo::new_line_with_time("第一句".to_string(), 1000),
-    ];
-    lines.sort(); // 按开始时间排序，这是 Ord 的唯一用途
-    assert_eq!(lines[0].text(), "第一句");
-
-    // 文本不同、时间相同 -> 判为相等
-    let a = LineInfo::new_line_with_time("甲".to_string(), 1000);
-    let b = LineInfo::new_line_with_time("乙".to_string(), 1000);
-    assert_eq!(a, b);
-}
-----
-
-=== 子行（背景和声）
-
-`sub_line` 可以递归嵌套，但实际数据里通常只有一层。`full_text()` 会把子行文本
-用括号附加到主行；若子行开始时间早于主行，则前置显示。
+* `sub_line() -> Option<&LineInfo>` / `sub_line_mut() -> Option<&mut LineInfo>`：获取伴唱子行（递归结构）。
+* `set_sub_line(Option<Box<LineInfo>>)` / `take_sub_line() -> Option<Box<LineInfo>>`
+* `translations() -> Option<&HashMap<String, String>>` / `chinese_translation() -> Option<&str>`
+* `pronunciation() -> Option<&str>`：获取注音或罗马音。
 
 == `SyllableInfo`
 
-单个音节信息：
+单个音节的数据基元：
 
 [source,rust]
 ----
@@ -262,71 +142,26 @@ pub struct SyllableInfo {
 }
 ----
 
-方法：`duration() -> i32` 返回持续时长。
+方法：`duration(&self) -> i32`。
 
-== `SyllableItem`
+== `SyllableItem` 与 `FullSyllableInfo`
 
-音节行中的一项，对应上游 C# 的 `ISyllableInfo`：
+音节列表项抽象，对应上游 C# 的 `ISyllableInfo`：
 
 [source,rust]
 ----
 pub enum SyllableItem {
-    // 普通音节
-    Syllable(SyllableInfo),
-    // 同一单词内合并后的音节
-    Full(FullSyllableInfo),
+    Syllable(SyllableInfo),      // 普通音节
+    Full(FullSyllableInfo),      // 同一单词内合并的复合音节
 }
 ----
 
-[IMPORTANT]
-====
-0.2 起 `LineInfo::Syllable` / `FullSyllable` 的 `syllables` 字段由
-`Vec<SyllableInfo>` 变为 `Vec<SyllableItem>`。字段访问要改成同名方法：
-`syl.text` -> `syl.text()`，`syl.start_time` -> `syl.start_time()`。
-====
-
 [NOTE]
 ====
-`SyllableItem` 没有实现 `PartialEq` / `Eq`（上游 C# 的 `ISyllableInfo` 也没有相等语义）。
-0.2 曾有一个只比较 `start_time` / `end_time`、忽略文本的实现，会让 `contains` /
-`dedup` / `assert_eq!` 得出「不同的词只要时间相同就相等」的结果，0.3 已删除。
-需要按时间比较时显式写 `a.start_time() == b.start_time() && a.end_time() == b.end_time()`。
+`SyllableItem` 未实现 `PartialEq`。如需比对两个音节的时间，应显式比较：`a.start_time() == b.start_time() && a.end_time() == b.end_time()`。
 ====
 
-=== 方法
-
-[cols="1,2"]
-|===
-| 方法 | 说明
-
-| `text() -> String`
-| 音节文本，合并音节返回各子音节拼接的结果
-
-| `start_time() -> i32` / `end_time() -> i32`
-| 起止时间（毫秒），合并音节取首/末子音节
-
-| `duration() -> i32`
-| 持续时长（毫秒）
-
-| `is_full() -> bool`
-| 是否为合并音节
-
-| `parts() -> &[SyllableInfo]`
-| 取扁平的普通音节切片：普通音节返回自身，合并音节返回全部子音节（不分配）
-
-| `parts_mut() -> &mut [SyllableInfo]`
-| 同上的可变版本；改的就是聚合值推导所用的序列，不会与聚合文本、时间脱节
-
-| `as_syllable() / as_syllable_mut() -> Option<&SyllableInfo>`
-| 取普通音节，合并音节返回 `None`
-
-| `as_full() / as_full_mut() -> Option<&FullSyllableInfo>`
-| 取合并音节，普通音节返回 `None`
-|===
-
-== `FullSyllableInfo`
-
-同一单词内被合并的音节，保留各子音节各自的时间信息：
+`FullSyllableInfo` 用于记录属于同一英文单词但拥有独立时间片段的连续音节（如 Apple Music、Musixmatch 逐字）：
 
 [source,rust]
 ----
@@ -335,83 +170,37 @@ pub struct FullSyllableInfo {
 }
 ----
 
-聚合属性 `text()`、`start_time()`、`end_time()`、`duration()` 每次都由 `sub_items`
-即时推导，怎么改子音节都不会读到过期结果。
+`FullSyllableInfo` 无内部可变性缓存，其 `text()`、`start_time()`、`end_time()` 等方法均在调用时根据 `sub_items` 即时聚合计算。整个歌词数据树天然满足 `Send + Sync`。
 
-[NOTE]
-====
-0.4.0 之前这些值是带缓存的，就地修改后必须调用 `refresh_properties()` 让缓存失效。
-`sub_items` 本身是公开字段，绕过缓存太容易，该缓存已连同 `refresh_properties()`
-一起移除；副作用是本类型不再含内部可变性，`LyricsData` 整体变为 `Sync`。
-详见 link:Migration-0.4[从 0.3 升级到 0.4]。
-====
-
-=== 模块级辅助函数
-
-[cols="1,2"]
-|===
-| 函数 | 说明
-
-| `to_syllable_items(syllables) -> Vec<SyllableItem>`
-| 把 `SyllableInfo` 序列包装为音节项列表
-
-| `flatten_syllable_items(&[SyllableItem]) -> Vec<SyllableInfo>`
-| 展开为扁平的普通音节列表（合并音节展开为其子音节）
-
-| `get_text_from_syllable_items(&[SyllableItem]) -> String`
-| 拼接为完整文本
-|===
-
-给音节项平移时间的 `add_offset_to_syllable_items` 在 0.5 移到了
-`helpers::offset_helper`，见 link:Helpers[辅助工具]。
+`SyllableItem` 常用方法：
+* `text() -> String`：普通音节返回自身文本，合并音节返回各子音节拼接文本。
+* `start_time() -> i32` / `end_time() -> i32` / `duration() -> i32`
+* `parts() -> &[SyllableInfo]`：以扁平切片形式读取子音节（普通音节返回长度为 1 的切片，合并音节返回全部子项）。
+* `parts_mut() -> &mut [SyllableInfo]`：就地修改音节列表。
 
 == `TrackMetadata`
 
-歌曲元数据：
+歌曲与曲目元数据容器：
 
 [source,rust]
 ----
 pub struct TrackMetadata {
-    pub title: Option<String>,           // 歌曲标题
-    pub artist: Option<String>,          // 艺术家（逗号分隔）
-    pub album: Option<String>,           // 专辑名称
-    pub album_artist: Option<String>,    // 专辑艺术家
-    pub duration_ms: Option<i32>,        // 时长（毫秒）
-    pub isrc: Option<String>,            // ISRC 编码
-    pub language: Option<Vec<String>>,   // 歌词语言列表
-    pub artists: Option<Vec<String>>,    // 艺术家列表
-    pub album_artists: Option<Vec<String>>,  // 专辑艺术家列表
-    pub spotify_id: Option<String>,      // Spotify 曲目 ID
+    pub title: Option<String>,
+    pub artist: Option<String>,             // 逗号分隔的艺术家文本
+    pub album: Option<String>,
+    pub album_artist: Option<String>,
+    pub duration_ms: Option<i32>,
+    pub isrc: Option<String>,
+    pub language: Option<Vec<String>>,
+    pub artists: Option<Vec<String>>,       // 结构化艺术家数组
+    pub album_artists: Option<Vec<String>>,
+    pub spotify_id: Option<String>,
 }
 ----
 
-=== 方法
-
-[cols="1,2"]
-|===
-| 方法 | 说明
-
-| `new() -> Self`
-| 创建空元数据
-
-| `ensure_artists()`
-| 从逗号分隔的 `artist` 拆分填充 `artists` 列表
-
-| `ensure_album_artists()`
-| 从逗号分隔的 `album_artist` 拆分填充 `album_artists` 列表
-
-| `set_artist_from_list(Vec<String>)`
-| 同时设置 `artist` 和 `artists`
-
-| `set_album_artist_from_list(Vec<String>)`
-| 同时设置 `album_artist` 和 `album_artists`
-
-| `spotify_uri() -> Option<String>`
-| 返回 Spotify URI（格式 `spotify:track:{id}`）
-|===
-
-== 相关页面
-
-* link:API-Reference[API 概览] -- API 概览
-* link:API-Functions[解析 / 生成 / 解密] -- 函数详解
-* link:API-Enums[枚举类型] -- 枚举类型
+辅助方法：
+* `new() -> Self`：创建空元数据结构。
+* `ensure_artists()`：若 `artists` 数组为空，自动将 `artist` 文本按逗号切分并填充。
+* `ensure_album_artists()`：若 `album_artists` 为空，自动按逗号切分 `album_artist`。
+* `set_artist_from_list(Vec<String>)`：同步写入 `artist` 与 `artists`。
+* `spotify_uri() -> Option<String>`：返回 `spotify:track:{id}`。

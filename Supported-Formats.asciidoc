@@ -2,238 +2,251 @@
 
 == 解析格式
 
-[cols="1,2,3"]
+[cols="2,2,1,3"]
 |===
-| 格式 | 类型枚举 | 说明
+| 格式 | 类型枚举 | 同步粒度 | 特征与载荷
 
 | LRC
 | `LyricsRawTypes::Lrc`
-| 标准 LRC 歌词格式，广泛使用
+| 行级
+| 纯文本，`[mm:ss.xx]` 时间标签与标准元数据标签
 
 | QRC
 | `LyricsRawTypes::Qrc`
-| QQ 音乐歌词格式，支持逐字
+| 逐字
+| 纯文本，行头 `[开始ms,时长ms]`，行内 `文本(开始ms,时长ms)`
 
-| QRC Full
+| QRC XML
 | `LyricsRawTypes::QrcFull`
-| QQ 音乐完整版，含额外元数据
+| 信封
+| XML 信封（`<QrcInfos>`），需先取出 `LyricContent` 属性方可解析
 
 | KRC
 | `LyricsRawTypes::Krc`
-| 酷狗歌词格式，支持逐字，需解密
+| 逐字
+| 加密二进制，需 `decrypt_krc` 解密为纯文本后再解析
 
 | YRC
 | `LyricsRawTypes::Yrc`
-| 网易云音乐逐字歌词格式
+| 逐字
+| 纯文本，行头 `[开始ms,时长ms]`，音节 `(开始ms,时长ms,0)文本`
 
-| YRC Full
+| YRC JSON
 | `LyricsRawTypes::YrcFull`
-| 网易云完整版，含额外元数据
+| 信封
+| 网易云接口返回的 JSON 信封（`{"yrc":...}`），需取出歌词字符串
 
 | TTML
 | `LyricsRawTypes::Ttml`
-| Apple Music / iTunes 歌词格式 (W3C 标准)
+| 行级/逐字
+| W3C XML 格式，Apple Music 及 AMLL TTML DB 使用
 
-| Apple JSON
+| Apple Music JSON
 | `LyricsRawTypes::AppleJson`
-| Apple Music JSON 格式
+| 信封
+| Apple Music API 返回的 JSON 信封，需取出内嵌的 TTML 文本
 
 | Spotify JSON
 | `LyricsRawTypes::Spotify`
-| Spotify 歌词 JSON 格式
+| 行级/逐字
+| Spotify Color Lyrics 接口返回的 JSON 载荷
 
 | Musixmatch JSON
 | `LyricsRawTypes::Musixmatch`
-| Musixmatch 歌词 JSON 格式
+| 行级/逐字
+| Musixmatch 接口返回的 JSON 载荷（含 richsync 逐字）
 
 | Lyricify Syllable
 | `LyricsRawTypes::LyricifySyllable`
-| Lyricify 逐音节格式
+| 逐字
+| 纯文本，行头含对齐与分边标记（如 `[4]`、`[7]`）
 
 | Lyricify Lines
 | `LyricsRawTypes::LyricifyLines`
-| Lyricify 逐行格式
+| 行级
+| 纯文本，行头含首尾时间戳 `[开始ms,结束ms]`
 |===
+
+[NOTE]
+====
+三个信封格式（`QrcFull`、`YrcFull`、`AppleJson`）只能被 `get_lyrics_types()` 检测识别，`parse()` 对它们返回 `None`。必须先从外层结构中提取出歌词正文文本再进行解析。
+====
 
 == 生成格式
 
-[cols="1,2,3"]
+[cols="2,2,2,3"]
 |===
-| 格式 | 类型枚举 | 说明
+| 格式 | 类型枚举 | 必需数据 | 说明
 
 | LRC
 | `LyricsTypes::Lrc`
-| 标准 LRC 输出
+| 行开始时间
+| 任何同步类型均可降级导出；逐字数据会丢失音节时间
 
 | QRC
 | `LyricsTypes::Qrc`
-| QQ 音乐格式输出
+| 音节级数据
+| 输出 QQ 音乐逐字格式；行时长取自 `LineInfo` 的首尾时间
 
 | KRC
 | `LyricsTypes::Krc`
-| 酷狗格式输出
+| 音节级数据
+| 输出未加密的酷狗逐字文本
 
 | YRC
 | `LyricsTypes::Yrc`
-| 网易云逐字格式输出
+| 音节级数据
+| 输出网易云逐字格式，行时长取自 `LineInfo` 的首尾时间
 
 | Lyricify Syllable
 | `LyricsTypes::LyricifySyllable`
-| Lyricify 逐音节输出
+| 音节级数据
+| 输出 Lyricify 逐音节文本，保留主行与子行对齐码
 
 | Lyricify Lines
 | `LyricsTypes::LyricifyLines`
-| Lyricify 逐行输出
+| 行开始与结束时间
+| 要求行必须同时具备开始时间和结束时间
 |===
 
-== 格式详解
+== 格式特征详解
 
 === LRC
 
-最广泛使用的歌词格式，行级同步。
+行级同步格式，每行仅记录该行的开始时间。
 
+[source,text]
 ----
 [ti:Song Title]
 [ar:Artist Name]
 [al:Album Name]
 [00:12.00]Hello World
 [00:15.50]Second line
-[00:20.00]Third line
 ----
 
-* 同步类型：`LineSynced`
-* 支持 LRC 头部标签（ti, ar, al, by, offset 等）
-* 时间戳格式：`[mm:ss.xx]`
+* 同步粒度：`LineSynced`
+* 支持标准头部标签：`[ti:]`、`[ar:]`、`[al:]`、`[by:]`、`[offset:]` 等
+* 时间格式：`[mm:ss.xx]` 或 `[mm:ss.xxx]`
 
 === QRC
 
-QQ 音乐逐字歌词格式：行头给出整行的开始时间与时长，其后每个音节给出绝对开始时间与时长。
+QQ 音乐逐字歌词格式。行头给出整行的绝对开始时间与持续时长，行内每个音节紧跟其绝对开始时间与持续时长。
 
+[source,text]
 ----
 [0,4390]Stop(0,274) (274,274)And(548,274) (822,274)Stare(1096,274)
 [4390,4390]Lyrics(4390,190) (4580,190)by(4770,190)
 ----
 
-* 同步类型：`SyllableSynced`
-* 行头格式：`[开始时间ms,行时长ms]`
-* 音节格式：`文本(开始时间ms,时长ms)`，时间为绝对毫秒（与行头同一时间轴，不是相对行首的偏移）
-* 行头的行时长会成为行自身的首尾时间（`LineInfo` 的行时间），与音节时间相互独立——
-  末个音节唱完不等于这行该消失；生成 QRC / KRC / YRC 时行头写回这个行时间
-* 括号内容不是 `开始ms,时长ms` 时按正文处理，归给紧随其后的那个词：`((115,7)Remix(122,36))(158,7)`
-  里只有三个 `(数字,数字)` 是词标签，`(` 由 `(115,7)` 计时
-* 从 QQ 接口取到的是加密串，需 `decrypt_qrc()` 解密（详见 link:Decryption[歌词解密]）
+* 同步粒度：`SyllableSynced`
+* 行头语法：`[行开始时间ms,行持续时长ms]`
+* 音节语法：`文本(开始时间ms,持续时长ms)`（绝对毫秒时间轴，非相对偏移）
+* 行头的持续时长被记录为 `LineInfo` 自身的结束时间，与最后一个音节的结束时间相互独立。末个音节唱完并不代表整行消失。
+* 若括号内不是合法的 `数字,数字`，解析器会将其作为正文文本处理，并归入紧随其后的音节。
+* 从 QQ 音乐网络接口直接获取的内容为十六进制密文，需经 `decrypt_qrc()` 解密后才可解析。
 
 === KRC
 
-酷狗音乐逐字歌词格式，二进制加密。
+酷狗音乐逐字格式，原始文件为二进制加密格式。
 
-* 同步类型：`SyllableSynced`
-* 行头格式：`[行开始ms,行时长ms]`，音节格式：`<相对行首的开始ms,时长ms,0>文本`
-* 行头的行时长会成为行自身的结束时间，与音节时间相互独立；行头缺少时长时回退到末个音节
-* 需通过 `decrypt_krc()` 解密后才能解析
-* 解密流程：Base64 解码 → 跳过前 4 字节魔数头（`krc1`）→ 与固定密钥逐字节异或 → zlib 解压 → 去掉正文开头的 UTF-8 BOM
-* 密钥是 `lyrics-crypto` 内的固定常量，不随文件携带
-* 详见 link:Decryption[歌词解密]
+* 同步粒度：`SyllableSynced`
+* 行头语法：`[行开始ms,行持续时长ms]`
+* 音节语法：`<相对行首的开始ms,时长ms,0>文本`
+* 行头时长记录为行自身的结束时间；若行头缺失时长，则回退到末个音节的结束时间。
+* 原始文件解密流程：Base64 解码 → 校验并跳过前 4 字节魔数头（`krc1`）→ 与固定 16 字节密钥逐字节循环异或 → zlib 解压 → 去除正文开头的 UTF-8 BOM（若存在）→ UTF-8 解码。
 
 === YRC
 
-网易云音乐逐字歌词格式：JSON 信息行与逐字行混排。
+网易云音乐逐字格式，允许在正文中混排 JSON 元数据行。
 
+[source,text]
 ----
 {"t":0,"c":[{"tx":"作词: "},{"tx":"Ryan Tedder"}]}
 [420,4440](420,1320,0)Lately(1740,0,0), (1740,570,0)I've (2310,600,0)been
 ----
 
-* 同步类型：`SyllableSynced`
-* `{...}` 行是信息行/元数据（`t` 为毫秒、`c` 为 `tx` 文本片段数组），不是歌词行，不会进入 `lines`
-* 逐字行格式：`[行开始ms,行时长ms](音节开始ms,音节时长ms,0)文本...`，时间为绝对毫秒
-* `YrcFull` 变体额外包含翻译和元数据
+* 同步粒度：`SyllableSynced`
+* 开头的 `{"t":...}` 为元数据行，不会作为歌词行放入 `lines`
+* 逐字行语法：`[行开始ms,行时长ms](音节开始ms,音节时长ms,0)文本...`（绝对毫秒）
 
-=== TTML (Apple Music)
+=== TTML
 
-Apple Music 使用的 W3C 标准歌词格式，基于 XML；社区歌词库 AMLL TTML DB 也用它。
+W3C Timed Text Markup Language，基于 XML，Apple Music 与社区歌词库 AMLL TTML DB 均采用此格式。
 
-* 同步类型：`SyllableSynced` 或 `LineSynced`
-* 支持多语言翻译
-* 使用 `<p>` 标签表示行，`<span>` 表示音节
-* 包含对齐方式和样式信息
-* `<head>` 里的 Apple 风格译文（`<itunes:translation>`）与 `<p>` 里的行内注释都能读：
-  AMLL 写的 `<span ttm:role="x-translation" xml:lang="…">` 进入该行的 `translations`，
-  `<span ttm:role="x-roman">` 进入 `pronunciation`，写在 `x-bg` 里的则进入背景和声子行；
-  它们不会混进音节与行文本。两处都有译文时 `<head>` 优先
-
-=== Spotify JSON
-
-Spotify 歌词 API 返回的 JSON 格式。
-
-* 同步类型：`LineSynced` 或 `Unsynced`
-* JSON 结构包含 `lines` 数组
-* 每行有 `startTimeMs`、`words`、`syllables` 等字段
-* 支持逐字（syllable）和逐行两种模式
-
-=== Musixmatch JSON
-
-Musixmatch 歌词平台的 JSON 格式。
-
-* 同步类型：`LineSynced` 或 `Unsynced`
-* 支持翻译和逐字同步
+* 同步粒度：`SyllableSynced` 或 `LineSynced`
+* 使用 `<p>` 表示歌词行，`<span>` 表示音节
+* 翻译与注音支持：
+  - Apple Music 风格：位于 `<head>` 下的 `<itunes:translation>`
+  - AMLL 行内风格：`<p>` 内部的 `<span ttm:role="x-translation" xml:lang="...">` 解析为该行的翻译；`<span ttm:role="x-roman">` 解析为注音（`pronunciation`）；若位于 `ttm:role="x-bg"` 内则解析为背景和声子行的翻译或注音。两处均有翻译时，`<head>` 优先。
 
 === Lyricify Syllable
 
-Lyricify 专用的逐音节格式。
+Lyricify 专用的逐字格式，行头包含对唱分边及对齐控制码。
 
+[source,text]
 ----
 [4]Hate (14872,393)to (15265,190)give (15455,262)
 [7](How (93600,114)do (93714,208)you (93922,176)lie,
 ----
 
-* 同步类型：`SyllableSynced`
-* 行格式：`[对齐码]文本(开始ms,时长ms)文本(开始ms,时长ms)...`，时间为绝对毫秒
-* 对齐码：3 = 未指定，4 = 左对齐，5 = 右对齐
-* 子行（背景和声）的对齐码为主行对齐码 + 3（真实数据里 `[4]` 主行对应 `[7]` 子行）
+* 同步粒度：`SyllableSynced`
+* 行语法：`[对齐码]文本(开始ms,时长ms)...`（绝对毫秒）
+* 对齐码：`3` = 未指定，`4` = 左对齐，`5` = 右对齐；子行（背景和声）对齐码在主行基础上偏移 +3（例如主行 `[4]` 对应子行 `[7]`）
 
 === Lyricify Lines
 
-Lyricify 专用的逐行格式。
+Lyricify 专用的逐行格式，每行必须记录明确的起止时间。
 
+[source,text]
 ----
 [0,1000]Hello World
 [1000,2500]Second line
 ----
 
-* 同步类型：`LineSynced`
-* 行格式：`[开始ms,结束ms]文本`
+* 同步粒度：`LineSynced`
+* 行语法：`[开始ms,结束ms]文本`
 
 == 格式转换矩阵
 
-下表为实测结果（仓库 fixtures + `cargo run --example demo -- generate <file> <from> <to>`，`-` 表示 `generate_string` 返回 `None`）：
+实测转换矩阵（`-` 表示 `generate_string` 返回 `None`）：
 
 [cols="7"]
 |===
-| 输入\输出 | LRC | QRC | KRC | YRC | Lyricify Syllable | Lyricify Lines
+| 输入 \ 目标输出 | LRC | QRC | KRC | YRC | Lyricify Syllable | Lyricify Lines
 
-| LRC（行级，无结束时间）           | ✓ | - | - | - | - | -
-| Lyricify Lines（行级，有结束时间）| ✓ | - | - | - | - | ✓
-| Spotify 逐行                      | ✓ | - | - | - | - | -
-| QRC                               | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
-| KRC                               | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
-| YRC                               | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
-| TTML                              | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
-| Spotify 逐字                      | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
-| Musixmatch richsync               | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
-| Lyricify Syllable                 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+| LRC（行级，无结束时间）
+| ✓ | - | - | - | - | -
+
+| Lyricify Lines（行级，有结束时间）
+| ✓ | - | - | - | - | ✓
+
+| Spotify 逐行
+| ✓ | - | - | - | - | -
+
+| QRC
+| ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+
+| KRC
+| ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+
+| YRC
+| ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+
+| TTML（逐字）
+| ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+
+| Spotify（逐字）
+| ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+
+| Musixmatch（richsync 逐字）
+| ✓ | ✓ | ✓ | ✓ | ✓ | ✓
+
+| Lyricify Syllable
+| ✓ | ✓ | ✓ | ✓ | ✓ | ✓
 |===
 
-判定规则来自生成器实现（`crates/lyrics-generators/src/lib.rs` 在结果为空字符串时返回 `None`）：
+转换规则：
 
-* QRC / KRC / YRC / Lyricify Syllable 生成器只输出音节级行，没有音节数据的输入会得到空结果。
-* Lyricify Lines 生成器要求每行同时具备开始时间与结束时间；LRC 只有开始时间，故 LRC → Lyricify Lines 同样为 `None`。
-* LRC 生成器只需要开始时间，因此任何输入都能生成 LRC。
-* 6 种生成的输出都能被 `get_lyrics_types` 正确识别，并能用 `parse_auto` 重新解析出歌词行。
-* 因此「任意格式互转」并不成立，逐字/逐行能力取决于输入数据的同步粒度。
-
-== 相关页面
-
-* link:API-Reference[API 概览] -- 解析和生成 API
-* link:Decryption[歌词解密] -- 解密功能详情
-* link:Examples[使用示例] -- 格式转换示例
+* QRC / KRC / YRC / Lyricify Syllable 生成器只输出音节级歌词行；若输入缺少音节数据，生成结果为空，函数返回 `None`。
+* Lyricify Lines 要求每行必须同时具备开始与结束时间；标准 LRC 只有行开始时间，因此 LRC 无法转换为 Lyricify Lines。
+* LRC 生成器只需要开始时间，任何输入格式均可降级导出为 LRC。

@@ -280,9 +280,3 @@ assert!(a.start_time() == b.start_time() && a.end_time() == b.end_time());
 * 示例已同步：`search_test` / `search_lyrics_test` 会直接打印失败原因，
   例如缺 token 时显示「服务端返回 HTTP 401」，命中风控时显示「命中验证码风控，需要人工处理」
 * `musixmatch::api::options()`、`get_user_token()`、`set_user_token()` 的签名保持不变
-
-== 相关页面
-
-* link:Migration-0.2[从 0.1 升级到 0.2] -- 上一版迁移说明
-* link:Search-Reference[搜索类型与高级函数] -- `Searcher` trait 与高级搜索函数
-* link:API-Data-Structures[数据结构] -- `SyllableItem` 等数据结构

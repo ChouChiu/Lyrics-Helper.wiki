@@ -1,87 +1,74 @@
 = 搜索功能
 
-搜索功能支持在多个音乐平台上搜索歌曲并获取歌词。
+搜索模块提供跨平台的歌曲检索与歌词获取能力，通过 `search` feature 控制（默认开启）。
 
-== 启用搜索
+如需纯离线构建，可在依赖中禁用该特性以避免引入 `reqwest`、`tokio` 等网络依赖：
 
-搜索功能通过 `search` feature 控制，默认已启用。如需禁用：
-
-[source,bash]
+[source,toml]
 ----
-cargo add lyrics-helper --no-default-features
+[dependencies]
+lyrics-helper = { version = "0.5.0", default-features = false }
 ----
-
-搜索功能依赖 `reqwest`、`tokio` 和 `async-trait`。
 
 == 支持的平台
 
-[cols="1,2,2"]
+[cols="2,2,3"]
 |===
-| 平台 | Searcher | 说明
-
-| QQ 音乐
-| `QQMusicSearcher`
-| 腾讯音乐旗下
+| 平台 | Searcher | 特点与要求
 
 | 网易云音乐
 | `NeteaseSearcher`
-| NetEase Cloud Music
+| 先尝试 Web 接口，海外 IP 或被风控（`-460`）时自动改走 eapi 接口并持久记录该状态
+
+| QQ 音乐
+| `QQMusicSearcher`
+| 支持公共曲库搜索；歌词接口下发十六进制加密 QRC，自动解密
 
 | 酷狗音乐
 | `KugouSearcher`
-| Kugou Music
+| 支持候选列表搜索；歌词接口下发 Base64 编码的 LRC 文本，自动解码
 
 | 汽水音乐
 | `SodaMusicSearcher`
-| Soda Music
-
-| Apple Music
-| `AppleMusicSearcher`
-| Apple 音乐服务（需 token）
+| 字节跳动旗下汽水音乐公共检索接口
 
 | Musixmatch
 | `MusixmatchSearcher`
-| 全球歌词平台
+| 国际歌词源；支持 Android（默认）和桌面版 API（可通过 `ApiOptions` 配置）
 
 | LRCLIB
 | `LRCLIBSearcher`
-| 开放歌词 API
-
-| Spotify
-| `SpotifySearcher`
-| Spotify 音乐服务（需 token）
+| 开放歌词数据库，无凭据要求，提供逐行同步 LRC 与纯文本歌词
 
 | AMLL TTML DB
 | `AmllTtmlDbSearcher`
-| 社区维护的逐词 TTML 歌词库，只有静态文件
+| 社区逐词 TTML 静态库；无远程搜索接口，下载元数据索引后在本地多字段匹配
+
+| Apple Music
+| `AppleMusicSearcher`
+| 需要传入开发者 Bearer Token；仅支持曲目元数据搜索，不提供歌词
+
+| Spotify
+| `SpotifySearcher`
+| 需要传入 Web API 的 Access Token（Bearer）；仅支持曲目搜索
 |===
 
-=== 平台注意事项
+[NOTE]
+====
+网易云音乐、QQ 音乐等国内流媒体平台返回的搜索结果高度依赖网络出口 IP 的地区版权状态（例如海外 IP 通常只能检索到翻唱或无法播放的条目）。在测试或编写自动化逻辑时，避免对具体歌曲的检索结果顺序做严格断言。
+====
 
-网易云音乐的搜索依次尝试两个接口：web 接口（`api/search/get/web`）与 eapi 接口
-（`cloudsearch/pc`）。web 接口在海外 IP 下会返回加密结果、在风控网络环境下返回 `-460`，
-两种情况都会自动改用 eapi 接口，并记住该选择供后续请求使用（因此首个请求可能比后续请求慢）；
-两个接口都失败时返回第一次尝试的错误。
+== 基本搜索
 
-AMLL TTML DB 没有搜索接口：搜索时下载仓库的元数据索引（约 1.6 MB，缓存一小时，同一首歌只
-保留最新版本）后在本地按关键词匹配，关键词按空白拆开后须全部出现在曲名、艺术家或专辑里，
-最多返回 50 条。歌词库不记录时长，结果的 `duration_ms` 为 `None`。
+=== 搜索最佳匹配曲目
 
-音乐平台的结果受地区版权影响：同一个查询在不同网络环境下返回的曲目可能不同（例如海外 IP
-通常只能搜到翻唱），因此示例不要对搜索结果做断言。
-
-== 基本用法
-
-=== 搜索最佳匹配
-
-使用 `search_for_best_result()` 搜索并返回最佳匹配结果：
+使用 `search_for_best_result()` 检索并在内部计算打分，返回匹配度最高的一条结果：
 
 [source,rust]
 ----
+use lyrics_helper::models::TrackMetadata;
 use lyrics_helper::searchers::netease::NeteaseSearcher;
 use lyrics_helper::searchers::search_for_best_result;
-use lyrics_helper::searchers::searcher::Searcher;
-use lyrics_helper::models::TrackMetadata;
 
 #[tokio::main]
 async fn main() {
@@ -94,26 +81,29 @@ async fn main() {
 
     match search_for_best_result(&NeteaseSearcher, &track).await {
         Ok(Some(result)) => {
-            println!("标题: {}", result.title);
-            println!("艺术家: {}", result.artist());
-            println!("匹配度: {:?}", result.match_type);
+            println!("匹配歌曲: {} - {}", result.title, result.artist());
+            println!("匹配等级: {:?}", result.match_type);
+            println!("平台 ID: {}", result.id);
         }
-        Ok(None) => println!("未找到匹配"),
-        Err(error) => println!("搜索失败: {error}"),
+        Ok(None) => println!("未找到匹配曲目"),
+        Err(err) => eprintln!("搜索请求失败: {err}"),
     }
 }
 ----
 
-`Ok(None)` 表示搜索请求成功但没有结果；请求失败（网络不通、被限流、命中 captcha 等）
-一律是 `Err`，错误类型见 link:Search-Reference[搜索类型与高级函数] 的 `SearchError` 一节。
+错误约定：
+- `Ok(None)`：请求成功，但没有匹配的歌曲。
+- `Err(SearchError)`：请求失败（网络错误、平台限流、命中验证码或接口异常）。详见 link:Search-Reference[搜索类型与高级函数]。
 
-=== 多平台搜索
+=== 多平台并发搜索
+
+所有平台搜索器均实现 `Searcher` trait：
 
 [source,rust]
 ----
-use lyrics_helper::searchers::*;
-use lyrics_helper::searchers::searcher::Searcher;
 use lyrics_helper::models::TrackMetadata;
+use lyrics_helper::searchers::searcher::Searcher;
+use lyrics_helper::searchers::*;
 
 #[tokio::main]
 async fn main() {
@@ -123,37 +113,33 @@ async fn main() {
     track.duration_ms = Some(199000);
     track.ensure_artists();
 
-    let spotify = spotify::SpotifySearcher::new(String::new());
-    let apple = apple_music::AppleMusicSearcher::new(String::new());
-
-    let platforms: Vec<(&str, &dyn Searcher)> = vec![
+    let platforms: [(&str, &dyn Searcher); 4] = [
         ("网易云", &netease::NeteaseSearcher),
-        ("QQ音乐", &qq_music::QQMusicSearcher),
+        ("QQ 音乐", &qq_music::QQMusicSearcher),
         ("酷狗", &kugou::KugouSearcher),
         ("LRCLIB", &lrclib::LRCLIBSearcher),
     ];
 
-    for (name, searcher) in &platforms {
-        match search_for_best_result(*searcher, &track).await {
-            Ok(Some(best)) => println!("{}: {} (匹配: {:?})", name, best.title, best.match_type),
-            Ok(None) => println!("{}: 未找到", name),
-            Err(error) => println!("{}: 搜索失败: {}", name, error),
+    for (name, searcher) in platforms {
+        match search_for_best_result(searcher, &track).await {
+            Ok(Some(best)) => println!("{name}: {} ({:?})", best.title, best.match_type),
+            Ok(None) => println!("{name}: 无结果"),
+            Err(err) => eprintln!("{name}: 错误 - {err}"),
         }
     }
 }
 ----
 
-== 搜索并获取歌词
+== 获取歌词
 
-搜索返回 `SearchResult` 后，可通过 `providers` 获取实际歌词：
+通过搜索得到 `SearchResult` 后，使用各平台的 `providers` 客户端获取歌词文本：
 
 [source,rust]
 ----
-use lyrics_helper::searchers::netease::NeteaseSearcher;
-use lyrics_helper::searchers::search_for_best_result;
-use lyrics_helper::searchers::Searchers;
 use lyrics_helper::models::TrackMetadata;
 use lyrics_helper::providers::web::netease;
+use lyrics_helper::searchers::netease::NeteaseSearcher;
+use lyrics_helper::searchers::search_for_best_result;
 
 #[tokio::main]
 async fn main() {
@@ -163,17 +149,16 @@ async fn main() {
     track.ensure_artists();
 
     if let Ok(Some(result)) = search_for_best_result(&NeteaseSearcher, &track).await {
-        match result.searcher_type {
-            Searchers::Netease => {
-                let song_id: i64 = result.id.parse().unwrap_or(0);
-                match netease::api::get_lyrics(song_id).await {
-                    // 请求成功：某一类歌词缺失时元组里对应元素为 None
-                    Ok((Some(lyric), _translation)) => println!("{lyric}"),
-                    Ok((None, _)) => println!("该曲目没有逐行歌词"),
-                    Err(error) => println!("取歌词失败: {error}"),
+        let song_id: i64 = result.id.parse().unwrap_or(0);
+        match netease::api::get_lyrics(song_id).await {
+            Ok((Some(lrc), translation)) => {
+                println!("原文歌词:\n{lrc}");
+                if let Some(trans) = translation {
+                    println!("翻译歌词:\n{trans}");
                 }
             }
-            _ => {}
+            Ok((None, _)) => println!("该歌曲无可用歌词"),
+            Err(err) => eprintln!("获取歌词失败: {err}"),
         }
     }
 }
@@ -181,83 +166,54 @@ async fn main() {
 
 == AMLL TTML DB
 
-https://github.com/amll-dev/amll-ttml-db[AMLL TTML DB] 是社区维护的逐词 TTML 歌词库，
-歌词作者信息见各条目的 `ttml_authors`。它的 provider 位于 `providers::web::amll_ttml_db::api`：
+https://github.com/amll-dev/amll-ttml-db[AMLL TTML DB] 是一个由社区维护的逐词 TTML 歌词库。其 provider 位于 `lyrics_helper::providers::web::amll_ttml_db::api`：
 
 [cols="2,3"]
 |===
 | 函数 | 说明
 
-| `search(keyword) -> Result<Vec<LyricsEntry>, SearchError>`
-| 在索引里按关键词匹配，结果从新到旧
+| `search(keyword)`
+| 在元数据索引中进行多关键字模糊匹配，返回匹配条目列表（从新到旧）
 
-| `get_raw_lyrics(raw_lyric_file) -> Result<Option<String>, SearchError>`
-| 按搜索结果里的文件名取 TTML；`AmllTtmlDbSearcher` 的结果 `id` 就是这个文件名
+| `get_raw_lyrics(file_name)`
+| 根据文件名从仓库中拉取原始 TTML 文件文本
 
-| `get_lyrics(Platform, id, Format) -> Result<Option<String>, SearchError>`
-| 已知网易云 / QQ 音乐 / Apple Music / Spotify 的歌曲 ID 时直接取文件，格式可选
-  TTML、LRC、YRC、QRC、Lyricify Syllable、ESLyRiC
+| `get_lyrics(platform, id, format)`
+| 根据网易云/QQ 音乐/Apple Music/Spotify 的平台歌曲 ID 获取对应格式歌词（支持 TTML、LRC、YRC、QRC、Lyricify Syllable 等）
 
-| `set_base_url(url) -> Result<(), SearchError>`
-| 切换到目录结构一致的镜像（`BIKONOO_BASE_URL`、`GBCLSTUDIO_BASE_URL`），默认是 GitHub；
-  不是 `http(s)://` 开头时返回 `InvalidConfig`
+| `set_base_url(url)`
+| 切换下载镜像站点（如 `BIKONOO_BASE_URL` 或 `GBCLSTUDIO_BASE_URL`），用于改善国内网络访问
 |===
 
-`Ok(None)` 表示歌词库里没有这首歌（HTTP 404），不是错误。取到的 TTML 可以直接交给
-`parse(…, LyricsRawTypes::Ttml)`，行内的 `x-translation` / `x-roman` 会进入该行的翻译与拼音。
+使用示例：
 
 [source,rust]
 ----
 use lyrics_helper::providers::web::amll_ttml_db::api::{self, Format, Platform};
-use lyrics_helper::{LyricsRawTypes, parse};
+use lyrics_helper::{parse, LyricsRawTypes};
 
 #[tokio::main]
 async fn main() {
-    // 国内访问 GitHub 不畅时可以换镜像
-    // api::set_base_url(api::BIKONOO_BASE_URL).unwrap();
-
-    let entries = match api::search("晴天 周杰伦").await {
-        Ok(entries) => entries,
-        Err(error) => return println!("搜索失败: {error}"),
-    };
+    let entries = api::search("晴天 周杰伦").await.expect("搜索索引失败");
     let Some(entry) = entries.first() else {
-        return println!("歌词库里没有匹配的条目");
+        println!("未找到条目");
+        return;
     };
-    println!("{} - {}", entry.title(), entry.artists.join(", "));
 
-    // 按文件名取原始 TTML
-    if let Ok(Some(ttml)) = api::get_raw_lyrics(&entry.raw_lyric_file).await
-        && let Some(data) = parse(&ttml, LyricsRawTypes::Ttml)
-    {
-        println!("共 {} 行", data.lines.as_ref().map_or(0, Vec::len));
+    println!("命中条目: {} - {}", entry.title(), entry.artists.join(", "));
+
+    // 1. 获取原始逐词 TTML
+    if let Ok(Some(ttml)) = api::get_raw_lyrics(&entry.raw_lyric_file).await {
+        if let Some(data) = parse(&ttml, LyricsRawTypes::Ttml) {
+            println!("TTML 解析成功，共 {} 行", data.lines.as_ref().map_or(0, Vec::len));
+        }
     }
 
-    // 条目带网易云歌曲 ID 时，也可以按平台 ID 直接取 LRC
+    // 2. 若条目记录了对应网易云 ID，可直接取转换为 LRC 的文本
     if let Some(ncm_id) = entry.ncm_music_ids.first() {
-        match api::get_lyrics(Platform::Netease, ncm_id, Format::Lrc).await {
-            Ok(Some(lrc)) => println!("{lrc}"),
-            Ok(None) => println!("歌词库里没有这首歌的 LRC"),
-            Err(error) => println!("获取失败: {error}"),
+        if let Ok(Some(lrc)) = api::get_lyrics(Platform::Netease, ncm_id, Format::Lrc).await {
+            println!("LRC 获取成功，长度 {} 字节", lrc.len());
         }
     }
 }
 ----
-
-== 运行搜索示例
-
-[source,bash]
-----
-cargo run --example search_test
-cargo run --example search_lyrics_test
-----
-
-NOTE: 搜索示例需要网络连接。
-
-== 子页面
-
-* link:Search-Reference[搜索类型与高级函数] -- 搜索类型、匹配度、高级搜索函数
-
-== 相关页面
-
-* link:API-Reference[API 概览] -- 完整 API
-* link:Getting-Started[快速开始] -- 快速上手

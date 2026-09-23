@@ -7,7 +7,7 @@
 cargo add lyrics-helper
 ----
 
-如需离线使用（不需要搜索功能）：
+离线使用（不包含 `lyrics-search`，无网络依赖）：
 
 [source,bash]
 ----
@@ -16,9 +16,9 @@ cargo add lyrics-helper --no-default-features
 
 == 基本用法
 
-=== 自动检测格式并解析
+=== 自动识别格式并解析
 
-`parse_auto()` 会自动检测输入文本的歌词格式并解析为统一的 `LyricsData` 结构：
+`parse_auto()` 会先识别文本格式，再解析为统一的 `LyricsData` 结构：
 
 [source,rust]
 ----
@@ -26,41 +26,41 @@ use lyrics_helper::parse_auto;
 
 fn main() {
     let content = "[00:12.00]Hello World\n[00:15.50]Second line";
-    let data = parse_auto(content).unwrap();
+    let data = parse_auto(content).expect("识别或解析失败");
 
     if let Some(lines) = &data.lines {
         println!("共 {} 行歌词", lines.len());
         for line in lines {
-            // text_from_any() 适用于所有 LineInfo 变体
             println!("[{:?}] {}", line.start_time(), line.text_from_any());
         }
     }
 }
 ----
 
-自动检测支持的格式：LRC、QRC、KRC、YRC、TTML、Spotify JSON、Musixmatch JSON、Apple Music JSON、Lyricify Syllable、Lyricify Lines。
+支持自动识别的格式包括：LRC、QRC、KRC、YRC、TTML、Spotify JSON、Musixmatch JSON、Lyricify Syllable、Lyricify Lines。
 
-其中 Apple Music JSON（`LyricsRawTypes::AppleJson`）与 QRC/YRC 的完整信封（`QrcFull`/`YrcFull`）只能被 `get_lyrics_types()` 识别，`parse_auto()` 对它们返回 `None`；需要先从信封中取出歌词文本，再交给 `parse()` 解析。
+[NOTE]
+====
+Apple Music JSON（`AppleJson`）、QRC XML 信封（`QrcFull`）与网易云 YRC 信封（`YrcFull`）仅能被 `get_lyrics_types()` 识别，`parse_auto()` 对它们返回 `None`。必须先从外层信封提取内嵌歌词字符串，再交给 `parse()` 解析。
+====
 
 === 指定格式解析
 
-当已知输入格式时，使用 `parse()` 可避免检测开销：
+已知格式时直接传入 `LyricsRawTypes`，跳过检测流程：
 
 [source,rust]
 ----
 use lyrics_helper::{parse, LyricsRawTypes};
 
 fn main() {
-    let lrc_content = "[00:12.00]Hello World\n[00:15.50]Second line";
-    let data = parse(lrc_content, LyricsRawTypes::Lrc).unwrap();
+    let lrc = "[00:12.00]Hello World\n[00:15.50]Second line";
+    let data = parse(lrc, LyricsRawTypes::Lrc).expect("解析失败");
 
-    // 访问歌曲元数据
     if let Some(meta) = &data.track_metadata {
-        println!("标题: {:?}", meta.title);
+        println!("曲名: {:?}", meta.title);
         println!("艺术家: {:?}", meta.artist);
     }
 
-    // 访问歌词行
     if let Some(lines) = &data.lines {
         for line in lines {
             println!("{}", line.text_from_any());
@@ -69,58 +69,55 @@ fn main() {
 }
 ----
 
-=== 格式转换
+=== 格式转换与导出
 
-解析后可生成为任意支持的输出格式：
+解析出的 `LyricsData` 可导出为指定目标格式：
 
 [source,rust]
 ----
-use lyrics_helper::{parse, generate_string, LyricsRawTypes, LyricsTypes};
+use lyrics_helper::{generate_string, parse, LyricsRawTypes, LyricsTypes};
 
 fn main() {
-    // QRC/KRC/YRC 是逐字格式，生成时需要音节级时间数据；
-    // 这里用同样带逐字时间的 Lyricify Syllable 作为输入。
-    let syllable_content = "[4]Hel(0,600)lo(600,400) (1000,300)World(1300,700)\n\
-                            [4]Second(3000,1200) (4200,200)line(4400,1100)";
-    let data = parse(syllable_content, LyricsRawTypes::LyricifySyllable).unwrap();
+    let syllable = "[4]Hel(0,600)lo(600,400) (1000,300)World(1300,700)\n\
+                    [4]Second(3000,1200) (4200,200)line(4400,1100)";
+    let data = parse(syllable, LyricsRawTypes::LyricifySyllable).expect("解析失败");
 
     // 逐字 -> QRC
-    let qrc_output = generate_string(&data, LyricsTypes::Qrc).unwrap();
-    println!("{}", qrc_output);
+    let qrc = generate_string(&data, LyricsTypes::Qrc).expect("生成 QRC 失败");
+    println!("{qrc}");
 
     // 逐字 -> Lyricify Syllable
-    let lyricify_output = generate_string(&data, LyricsTypes::LyricifySyllable).unwrap();
-    println!("{}", lyricify_output);
+    let lyricify = generate_string(&data, LyricsTypes::LyricifySyllable).expect("生成失败");
+    println!("{lyricify}");
+
+    // 逐字 -> 逐行 LRC（降级）
+    let lrc = generate_string(&data, LyricsTypes::Lrc).expect("生成 LRC 失败");
+    println!("{lrc}");
 }
 ----
 
-注意：QRC/KRC/YRC 生成器只输出带音节的行，因此行级数据（LRC、行同步 TTML）转成这三种格式时得到的是 `None` 而不是错误 —— 例如 LRC 输入调用 `generate_string(&data, LyricsTypes::Qrc)` 会返回 `None`。要生成这三种格式，请使用逐字来源（QRC、KRC、YRC、TTML 逐字、Lyricify Syllable 等）。
+注意：QRC、KRC、YRC 和 Lyricify Syllable 生成器仅输出音节级行。若输入数据只有行级时间（如 LRC），生成这些逐字格式时会返回 `None`。详见 link:Supported-Formats[支持的格式] 中的转换矩阵。
 
-=== 访问逐字歌词
+=== 读取音节（逐字时间）
 
-对于支持逐字的格式（QRC、KRC、YRC、Lyricify Syllable），歌词行包含音节（syllable）信息：
+对于逐字格式（QRC、KRC、YRC、TTML 逐字、Lyricify Syllable），歌词行包含音节（`SyllableItem`）信息：
 
 [source,rust]
 ----
-use lyrics_helper::{parse, LyricsRawTypes};
 use lyrics_helper::models::LineInfo;
+use lyrics_helper::{parse, LyricsRawTypes};
 
 fn main() {
     let content = "[0,2000]Hello(0,600) (600,400)World(1000,1000)\n\
                    [3000,2500]Second(3000,1200) (4200,200)line(4400,1100)";
-    let data = parse(content, LyricsRawTypes::Qrc).unwrap();
+    let data = parse(content, LyricsRawTypes::Qrc).expect("解析失败");
 
     if let Some(lines) = &data.lines {
         for line in lines {
             match line {
                 LineInfo::Syllable { syllables, .. } | LineInfo::FullSyllable { syllables, .. } => {
                     for syl in syllables {
-                        println!(
-                            "  [{},{}] {}",
-                            syl.start_time(),
-                            syl.end_time(),
-                            syl.text()
-                        );
+                        println!("  [{},{}] {}", syl.start_time(), syl.end_time(), syl.text());
                     }
                 }
                 LineInfo::Line { text, .. } | LineInfo::FullLine { text, .. } => {
@@ -132,35 +129,25 @@ fn main() {
 }
 ----
 
-仓库在 `crates/lyrics-helper/tests/test_data/` 下提供了完整的示例数据（`LrcDemo.txt`、`QrcDemo.txt`、`KrcDemo.txt`、`YrcDemo.txt`、`LyricifySyllableDemo.txt`、`MusixmatchDemo.txt`、`SpotifyDemo.txt`、`AppleSyllableDemo.txt` 等）；上面的 `content` 是其中一段等价的精简数据，直接内嵌以保证示例可以独立运行。
+== 本地命令行演示
 
-== 运行示例
-
-从 workspace 根目录运行：
+仓库提供了一个完整的 CLI 演示程序（位于 `crates/lyrics-helper/examples/demo.rs`），可从 workspace 根目录直接执行：
 
 [source,bash]
 ----
-# 查看所有解析器演示
+# 演示所有解析器
 cargo run --example demo -- parsers-demo
 
 # 解析指定文件
 cargo run --example demo -- parse crates/lyrics-helper/tests/test_data/LrcDemo.txt lrc
 
-# 格式转换（QRC/KRC/YRC 需要逐字数据，因此用带音节的文件）
+# 格式转换
 cargo run --example demo -- generate crates/lyrics-helper/tests/test_data/LyricifySyllableDemo.txt lyricify-syllable qrc
 
-# 自动检测格式
+# 自动格式检测
 cargo run --example demo -- detect crates/lyrics-helper/tests/test_data/LrcDemo.txt
 
 # 解密演示
 cargo run --example demo -- decrypt-qrc encrypted.qrc
 cargo run --example demo -- decrypt-krc encrypted.krc
 ----
-
-== 下一步
-
-* link:Supported-Formats[支持的格式] -- 了解支持的歌词格式
-* link:API-Reference[API 概览] -- 查看完整 API
-* link:Search[搜索功能] -- 使用搜索功能
-* link:Decryption[歌词解密] -- 歌词解密
-* link:Helpers[辅助工具] -- 辅助工具

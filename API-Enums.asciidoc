@@ -1,6 +1,6 @@
 = 枚举类型
 
-四个枚举都定义在 `lyrics-core/src/models/lyrics_types.rs`，由门面 crate 直接导出
+四个枚举都定义在 `crates/lyrics-core/src/models/lyrics_types.rs`，由门面 crate 直接导出
 （`use lyrics_helper::{LyricsRawTypes, LyricsTypes, SyncTypes, LyricsAlignment};`）。
 
 前三个是 `#[repr(u8)]` 且显式指定了判别值，序列化时数值稳定，可以安全地存进数据库或
@@ -115,9 +115,13 @@ TTML 里一部分 `<p>` 带 `<span begin=…>`、另一部分只有 `begin` 属�
 | `Right` | 右侧演唱者
 |===
 
-目前只有两个来源会填它：TTML 的 `<p agent=…>`（按 `<ttm:agent>` 的类型与演唱者切换
+解析器里只有两个来源会填它：TTML 的 `<p agent=…>`（按 `<ttm:agent>` 的类型与演唱者切换
 推导，见 link:Supported-Formats[支持的格式]）与 Lyricify Syllable 的行头数字。
 其余格式解析出的行一律是 `Unspecified`。
+
+对 QRC、LRC、KRC、YRC 这类没有分边字段的格式，可以在解析后调用
+`helpers::conventions::apply_speaker_labels`，从转录里写的 `歌手名：` 标签读出分边：
+署名里第一位是 `Left`，其余是 `Right`，见 link:Helpers[辅助工具]。
 
 == 相关页面
 

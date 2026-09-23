@@ -68,6 +68,32 @@ let lrc_content = "[00:12.00]Hello World\n[00:15.50]Second line";
 let data = parse(lrc_content, LyricsRawTypes::Lrc).unwrap();
 ----
 
+=== `parser_for`
+
+取某种格式的解析器，`parse` 就是 `parser_for(raw_type)?.parse(input)`：
+
+[source,rust]
+----
+pub fn parser_for(raw_type: LyricsRawTypes) -> Option<&'static dyn LyricsParser>
+----
+
+`Unknown` 与三个信封类型（`QrcFull` / `YrcFull` / `AppleJson`）没有解析器，返回 `None`。
+想遍历或缓存解析器、或者只想判断某种格式能不能直接解析时用它：
+
+[source,rust]
+----
+use lyrics_helper::{LyricsRawTypes, parser_for};
+
+let parser = parser_for(LyricsRawTypes::Lrc).unwrap();
+assert!(matches!(parser.raw_type(), LyricsRawTypes::Lrc));
+assert!(parser.parse("[00:12.00]Hello").is_some());
+
+assert!(parser_for(LyricsRawTypes::AppleJson).is_none());
+----
+
+每种格式的解析器也是一个可以直接用的零大小类型（`LrcParser`、`QrcParser` …，位于
+`lyrics_helper::parsers::parsers`），调用前需要 `use lyrics_helper::traits::LyricsParser;`。
+
 == 生成
 
 === `generate_string`
@@ -106,6 +132,18 @@ let lrc = parse("[00:12.00]Hello World", LyricsRawTypes::Lrc).unwrap();
 assert!(generate_string(&lrc, LyricsTypes::Qrc).is_none());
 ----
 
+=== `generator_for`
+
+取某种格式的生成器，`generate_string` 就是 `generator_for(lyrics_type)?.generate(data)`：
+
+[source,rust]
+----
+pub fn generator_for(lyrics_type: LyricsTypes) -> Option<&'static dyn LyricsGenerator>
+----
+
+可生成的格式是 Lyricify Syllable、Lyricify Lines、LRC、QRC、KRC、YRC；TTML、Spotify、
+Musixmatch 与 `Unknown` 返回 `None`。生成器（`LrcGenerator` …）位于 `lyrics_helper::generators`。
+
 == 解密
 
 === `decrypt_qrc`
@@ -139,6 +177,34 @@ pub fn decrypt_lyrics(encrypted_lyrics: &str) -> Option<String>
 手上是 KRC 文件原始字节（不是 Base64）时，用
 `decrypter::decrypter::krc::decrypter::decrypt_lyrics_from_file(&bytes)`。
 BOM 的处理细节见 link:Decryption[歌词解密]。
+
+=== `QrcDecrypter` / `KrcDecrypter`
+
+`decrypt_qrc` / `decrypt_krc` 只告诉你失败了，不告诉你为什么。需要原因时用实现了
+`LyricsDecrypter` 的解密器，失败时得到 `DecryptError`：
+
+[cols="1,3"]
+|===
+| 变体 | 含义
+
+| `InvalidInput` | 十六进制 / Base64 解码失败，或数据长度不够
+| `DecompressionFailed` | zlib 解压失败（密文被截断或不是这种格式）
+| `InvalidEncoding` | 解密结果不是合法的 UTF-8
+|===
+
+`DecryptError` 是 `Copy + Eq + Display + Error`（另有一个目前不会产生的 `DecryptionFailed`）。
+
+[source,rust]
+----
+use lyrics_helper::traits::{DecryptError, LyricsDecrypter};
+use lyrics_helper::QrcDecrypter;
+
+match QrcDecrypter.decrypt("zz") {
+    Ok(text) => println!("{text}"),
+    Err(DecryptError::InvalidInput) => println!("不是十六进制密文"),
+    Err(error) => println!("解密失败：{error}"),
+}
+----
 
 解密后可继续解析：
 

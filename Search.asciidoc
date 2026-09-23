@@ -50,6 +50,10 @@ cargo add lyrics-helper --no-default-features
 | Spotify
 | `SpotifySearcher`
 | Spotify 音乐服务（需 token）
+
+| AMLL TTML DB
+| `AmllTtmlDbSearcher`
+| 社区维护的逐词 TTML 歌词库，只有静态文件
 |===
 
 === 平台注意事项
@@ -58,6 +62,10 @@ cargo add lyrics-helper --no-default-features
 （`cloudsearch/pc`）。web 接口在海外 IP 下会返回加密结果、在风控网络环境下返回 `-460`，
 两种情况都会自动改用 eapi 接口，并记住该选择供后续请求使用（因此首个请求可能比后续请求慢）；
 两个接口都失败时返回第一次尝试的错误。
+
+AMLL TTML DB 没有搜索接口：搜索时下载仓库的元数据索引（约 1.6 MB，缓存一小时，同一首歌只
+保留最新版本）后在本地按关键词匹配，关键词按空白拆开后须全部出现在曲名、艺术家或专辑里，
+最多返回 50 条。歌词库不记录时长，结果的 `duration_ms` 为 `None`。
 
 音乐平台的结果受地区版权影响：同一个查询在不同网络环境下返回的曲目可能不同（例如海外 IP
 通常只能搜到翻唱），因此示例不要对搜索结果做断言。
@@ -166,6 +174,70 @@ async fn main() {
                 }
             }
             _ => {}
+        }
+    }
+}
+----
+
+== AMLL TTML DB
+
+https://github.com/amll-dev/amll-ttml-db[AMLL TTML DB] 是社区维护的逐词 TTML 歌词库，
+歌词作者信息见各条目的 `ttml_authors`。它的 provider 位于 `providers::web::amll_ttml_db::api`：
+
+[cols="2,3"]
+|===
+| 函数 | 说明
+
+| `search(keyword) -> Result<Vec<LyricsEntry>, SearchError>`
+| 在索引里按关键词匹配，结果从新到旧
+
+| `get_raw_lyrics(raw_lyric_file) -> Result<Option<String>, SearchError>`
+| 按搜索结果里的文件名取 TTML；`AmllTtmlDbSearcher` 的结果 `id` 就是这个文件名
+
+| `get_lyrics(Platform, id, Format) -> Result<Option<String>, SearchError>`
+| 已知网易云 / QQ 音乐 / Apple Music / Spotify 的歌曲 ID 时直接取文件，格式可选
+  TTML、LRC、YRC、QRC、Lyricify Syllable、ESLyRiC
+
+| `set_base_url(url) -> Result<(), SearchError>`
+| 切换到目录结构一致的镜像（`BIKONOO_BASE_URL`、`GBCLSTUDIO_BASE_URL`），默认是 GitHub；
+  不是 `http(s)://` 开头时返回 `InvalidConfig`
+|===
+
+`Ok(None)` 表示歌词库里没有这首歌（HTTP 404），不是错误。取到的 TTML 可以直接交给
+`parse(…, LyricsRawTypes::Ttml)`，行内的 `x-translation` / `x-roman` 会进入该行的翻译与拼音。
+
+[source,rust]
+----
+use lyrics_helper::providers::web::amll_ttml_db::api::{self, Format, Platform};
+use lyrics_helper::{LyricsRawTypes, parse};
+
+#[tokio::main]
+async fn main() {
+    // 国内访问 GitHub 不畅时可以换镜像
+    // api::set_base_url(api::BIKONOO_BASE_URL).unwrap();
+
+    let entries = match api::search("晴天 周杰伦").await {
+        Ok(entries) => entries,
+        Err(error) => return println!("搜索失败: {error}"),
+    };
+    let Some(entry) = entries.first() else {
+        return println!("歌词库里没有匹配的条目");
+    };
+    println!("{} - {}", entry.title(), entry.artists.join(", "));
+
+    // 按文件名取原始 TTML
+    if let Ok(Some(ttml)) = api::get_raw_lyrics(&entry.raw_lyric_file).await
+        && let Some(data) = parse(&ttml, LyricsRawTypes::Ttml)
+    {
+        println!("共 {} 行", data.lines.as_ref().map_or(0, Vec::len));
+    }
+
+    // 条目带网易云歌曲 ID 时，也可以按平台 ID 直接取 LRC
+    if let Some(ncm_id) = entry.ncm_music_ids.first() {
+        match api::get_lyrics(Platform::Netease, ncm_id, Format::Lrc).await {
+            Ok(Some(lrc)) => println!("{lrc}"),
+            Ok(None) => println!("歌词库里没有这首歌的 LRC"),
+            Err(error) => println!("获取失败: {error}"),
         }
     }
 }

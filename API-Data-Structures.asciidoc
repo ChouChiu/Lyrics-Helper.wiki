@@ -47,9 +47,11 @@ pub enum LineInfo {
         alignment: LyricsAlignment,
         sub_line: Option<Box<LineInfo>>,
     },
-    // 音节行 -- 多个音节组成
+    // 音节行 -- 多个音节组成；行时间可选，None 时回退到首尾音节
     Syllable {
         syllables: Vec<SyllableItem>,
+        start_time: Option<i32>,     // 毫秒；None 时取首个音节的开始时间
+        end_time: Option<i32>,       // 毫秒；None 时取末尾音节的结束时间
         alignment: LyricsAlignment,
         sub_line: Option<Box<LineInfo>>,
     },
@@ -66,6 +68,8 @@ pub enum LineInfo {
     // 完整音节行 -- 音节行 + 翻译 + 拼音
     FullSyllable {
         syllables: Vec<SyllableItem>,
+        start_time: Option<i32>,     // 毫秒；None 时取首个音节的开始时间
+        end_time: Option<i32>,       // 毫秒；None 时取末尾音节的结束时间
         alignment: LyricsAlignment,
         sub_line: Option<Box<LineInfo>>,
         translations: HashMap<String, String>,
@@ -90,17 +94,27 @@ pub enum LineInfo {
 | `Line`，只有开始时间
 
 | `LineInfo::new_syllable(syllables)`
-| `Syllable`
+| `Syllable`，行时间为 `None`（回退到首尾音节）
+
+| `LineInfo::new_syllable_with_time(syllables, start_time, end_time)`
+| `Syllable`，行时间为给定的 `Option<i32>`
 
 | `LineInfo::new_full_line(text, start, end, translations, pronunciation)`
 | `FullLine`
 
 | `LineInfo::new_full_syllable(syllables, translations, pronunciation)`
-| `FullSyllable`
+| `FullSyllable`，行时间为 `None`（回退到首尾音节）
 |===
 
 构造出来的行 `alignment` 为 `Unspecified`、`sub_line` 为 `None`，之后可用
 `set_alignment()` / `set_sub_line()` 补上。
+
+[NOTE]
+====
+0.5 起 `Syllable` / `FullSyllable` 自带行时间：QRC 行头 `[开始时间,时长]` 写的整行
+时长会保留下来，字段为 `None` 时才回退到首尾音节。行时间与音节时间相互独立——
+末个音节唱完不等于这行该消失。详见 link:Migration-0.5[从 0.4 升级到 0.5]。
+====
 
 === 读取文本与时间
 
@@ -119,7 +133,7 @@ pub enum LineInfo {
   子行开始时间早于主行时前置
 
 | `start_time() / end_time() -> Option<i32>`
-| 行首尾时间；音节行取第一个/最后一个音节
+| 行首尾时间；音节行优先取行时间，行时间为 `None` 时取第一个/最后一个音节
 
 | `duration() -> Option<i32>`
 | 首尾都有时才返回 `Some`
@@ -300,6 +314,9 @@ pub enum SyllableItem {
 | `parts() -> &[SyllableInfo]`
 | 取扁平的普通音节切片：普通音节返回自身，合并音节返回全部子音节（不分配）
 
+| `parts_mut() -> &mut [SyllableInfo]`
+| 同上的可变版本；改的就是聚合值推导所用的序列，不会与聚合文本、时间脱节
+
 | `as_syllable() / as_syllable_mut() -> Option<&SyllableInfo>`
 | 取普通音节，合并音节返回 `None`
 
@@ -343,10 +360,10 @@ pub struct FullSyllableInfo {
 
 | `get_text_from_syllable_items(&[SyllableItem]) -> String`
 | 拼接为完整文本
-
-| `add_offset_to_syllable_items(&mut [SyllableItem], offset)`
-| 为每个音节（含子音节）应用时间偏移
 |===
+
+给音节项平移时间的 `add_offset_to_syllable_items` 在 0.5 移到了
+`helpers::offset_helper`，见 link:Helpers[辅助工具]。
 
 == `TrackMetadata`
 

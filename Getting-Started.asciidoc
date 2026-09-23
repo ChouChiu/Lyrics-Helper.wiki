@@ -132,7 +132,7 @@ fn main() {
 }
 ----
 
-仓库在 `lyrics-helper/tests/test_data/` 下提供了完整的示例数据（`LrcDemo.txt`、`QrcDemo.txt`、`KrcDemo.txt`、`YrcDemo.txt`、`LyricifySyllableDemo.txt`、`MusixmatchDemo.txt`、`SpotifyDemo.txt`、`AppleSyllableDemo.txt` 等）；上面的 `content` 是其中一段等价的精简数据，直接内嵌以保证示例可以独立运行。
+仓库在 `crates/lyrics-helper/tests/test_data/` 下提供了完整的示例数据（`LrcDemo.txt`、`QrcDemo.txt`、`KrcDemo.txt`、`YrcDemo.txt`、`LyricifySyllableDemo.txt`、`MusixmatchDemo.txt`、`SpotifyDemo.txt`、`AppleSyllableDemo.txt` 等）；上面的 `content` 是其中一段等价的精简数据，直接内嵌以保证示例可以独立运行。
 
 == 运行示例
 
@@ -144,13 +144,13 @@ fn main() {
 cargo run --example demo -- parsers-demo
 
 # 解析指定文件
-cargo run --example demo -- parse lyrics-helper/tests/test_data/LrcDemo.txt lrc
+cargo run --example demo -- parse crates/lyrics-helper/tests/test_data/LrcDemo.txt lrc
 
 # 格式转换（QRC/KRC/YRC 需要逐字数据，因此用带音节的文件）
-cargo run --example demo -- generate lyrics-helper/tests/test_data/LyricifySyllableDemo.txt lyricify-syllable qrc
+cargo run --example demo -- generate crates/lyrics-helper/tests/test_data/LyricifySyllableDemo.txt lyricify-syllable qrc
 
 # 自动检测格式
-cargo run --example demo -- detect lyrics-helper/tests/test_data/LrcDemo.txt
+cargo run --example demo -- detect crates/lyrics-helper/tests/test_data/LrcDemo.txt
 
 # 解密演示
 cargo run --example demo -- decrypt-qrc encrypted.qrc

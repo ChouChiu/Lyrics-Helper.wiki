@@ -60,7 +60,7 @@ pub struct SearchResult {
 错误契约：`Ok(vec![])` 表示搜索请求成功但没有匹配结果，
 `Err(_)` 表示请求失败（网络不通、被限流、命中 captcha、平台返回业务错误码等）。
 
-必须实现的方法（以下为 `lyrics-search/src/searchers/searcher.rs` 的原文摘录）：
+必须实现的方法（以下为 `crates/lyrics-search/src/searchers/searcher.rs` 的原文摘录）：
 
 [source,rust]
 ----
@@ -77,6 +77,8 @@ async fn search_for_results_str(
 另有带默认实现的 `async fn search_for_results(&self, track: &TrackMetadata) -> Result<Vec<SearchResult>, SearchError>`：
 默认实现按 `"{title} {artist} {album}"` 拼接查询串（`" - "` 与 `", "` 会被替换为空格），
 再转调 `search_for_results_str`，因此自定义 searcher 通常只需实现 `search_for_results_str`。
+`AmllTtmlDbSearcher` 覆盖了它，只用曲名与艺术家搜索：歌词库的关键词须全部命中，带上各平台
+写法不一的专辑名反而会漏掉结果。
 
 == `SearchError`
 
@@ -88,7 +90,7 @@ async fn search_for_results_str(
 | 变体 | 含义
 
 | `Http(reqwest::Error)`
-| 网络请求失败或响应体按目标类型解码失败
+| 网络请求失败或响应体按目标类型解码失败（0.5 起为 reqwest 0.13 的类型）
 
 | `Json(serde_json::Error)`
 | 响应文本不是合法 JSON
@@ -145,8 +147,11 @@ pub enum Searchers {
     AppleMusic,
     Spotify,
     LRCLIB,
+    AmllTtmlDb, // 0.5 新增
 }
 ----
+
+穷举 `match` 这个枚举的代码在 0.5 需要为 `AmllTtmlDb` 补一个分支。
 
 == 高级搜索函数
 
@@ -259,7 +264,16 @@ pub fn compare_track(
 
 | `strip_feat(title: &str) -> String`
 | 移除标题中的 "(feat. xxx)" 部分
+
+| `compare_track_result(track: &TrackMetadata, result: &SearchResult) -> MatchType`
+| 用一条 `SearchResult` 的字段调用 `compare_track`
+
+| `rank_by_match(results: &mut [SearchResult], track: &TrackMetadata)`
+| 给每条结果写入 `match_type`，再按匹配度从高到低排序
 |===
+
+以上函数都从 `lyrics_helper::searchers` 直接导出；打分与权重实现在 `searchers::compare_helper`，
+查询构建与渐进式搜索在 `searchers::refinement`。
 
 == 相关页面
 

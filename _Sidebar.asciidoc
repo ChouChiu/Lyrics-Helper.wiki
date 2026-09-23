@@ -22,6 +22,7 @@
 
 == 版本升级 ==
 
+* link:Migration-0.5[从 0.4 升级到 0.5]
 * link:Migration-0.4[从 0.3 升级到 0.4]
 * link:Migration-0.3[从 0.2 升级到 0.3]
 * link:Migration-0.2[从 0.1 升级到 0.2]

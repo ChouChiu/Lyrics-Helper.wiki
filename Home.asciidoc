@@ -18,7 +18,7 @@ Rust 歌词工具库，支持解析、生成、解密、搜索多种歌词格式
 | QRC (Triple DES + zlib), KRC (XOR + zlib)
 
 | 搜索
-| QQ 音乐, 网易云音乐, 酷狗音乐, 汽水音乐, Apple Music, Musixmatch, LRCLIB, Spotify
+| QQ 音乐, 网易云音乐, 酷狗音乐, 汽水音乐, Apple Music, Musixmatch, LRCLIB, Spotify, AMLL TTML DB
 |===
 
 == 快速开始
@@ -49,7 +49,8 @@ fn main() {
 
 * **自动格式检测** -- `parse_auto()` 自动识别 LRC、QRC、KRC、YRC、TTML、Spotify、Musixmatch、Lyricify 等格式
 * **逐字歌词支持** -- 音节级（Syllable）和行级（Line）两种模式，支持子行（背景和声）与多语言翻译
-* **跨平台搜索** -- 8 个音乐平台的歌曲搜索与歌词获取
+* **跨平台搜索** -- 8 个音乐平台与社区逐词歌词库 AMLL TTML DB 的歌曲搜索与歌词获取
+* **书写约定与逐词计时** -- 从转录文本读出对唱分边、背景和声与跨行续句；把 YRC 等逐词文档的时间贴到行级歌词上
 * **离线可用** -- 禁用 `search` feature 即可纯离线使用，无网络依赖
 * **门面模式** -- 用户只需依赖 `lyrics-helper`，通过 `use lyrics_helper::*` 访问全部功能
 
@@ -60,6 +61,7 @@ fn main() {
 * link:Supported-Formats[支持的格式] -- 歌词格式详解
 
 === 版本升级
+* link:Migration-0.5[从 0.4 升级到 0.5] -- 音节行行时间、QRC/KRC 保留行时长、`parser_for`/`generator_for`、若干路径变动
 * link:Migration-0.4[从 0.3 升级到 0.4] -- 缓存移除、LRCLIB 结构合并、KRC 解密修复
 * link:Migration-0.3[从 0.2 升级到 0.3] -- 搜索层错误契约、`SyllableItem` 相等语义
 * link:Migration-0.2[从 0.1 升级到 0.2] -- 音节模型变更
@@ -74,7 +76,7 @@ fn main() {
 * link:Search[搜索功能] -- 搜索歌曲与获取歌词
 * link:Search-Reference[搜索类型与高级函数] -- 类型、匹配度、高级函数
 * link:Decryption[歌词解密] -- QRC/KRC 解密
-* link:Helpers[辅助工具] -- 类型检测、时间偏移、中文处理
+* link:Helpers[辅助工具] -- 类型检测、时间偏移、中文处理、书写约定、逐词计时
 
 === 参考
 * link:Examples[使用示例] -- 完整代码示例

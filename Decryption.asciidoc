@@ -1,6 +1,6 @@
 = 歌词解密
 
-歌词解密功能用于处理 QRC（QQ 音乐）和 KRC（酷狗音乐）的加密歌词。`decrypt_qrc()` 与 `decrypt_krc()` 都返回 `Option<String>`，解密失败（编码非法、解压失败等）时得到 `None`。
+歌词解密功能用于处理 QRC（QQ 音乐）和 KRC（酷狗音乐）的加密歌词。`decrypt_qrc()` 与 `decrypt_krc()` 都返回 `Option<String>`，解密失败（编码非法、解压失败等）时得到 `None`。需要知道失败原因时，用实现了 `LyricsDecrypter` 的 `QrcDecrypter` / `KrcDecrypter`，见下文「区分失败原因」。
 
 == QRC 解密
 
@@ -83,6 +83,28 @@ fn main() {
 
 如果手上是 KRC 文件的原始字节而不是 Base64 文本，用 `lyrics_helper::decrypter::decrypter::krc::decrypter::decrypt_lyrics_from_file(&bytes)`。
 
+== 区分失败原因
+
+`QrcDecrypter` 与 `KrcDecrypter` 实现 `LyricsDecrypter`，`decrypt()` 返回
+`Result<String, DecryptError>`，`decrypt_bytes()` 接收原始字节（QRC 为密文字节，KRC 为
+带 `krc1` 头的文件字节）：
+
+[source,rust]
+----
+use lyrics_helper::traits::{DecryptError, LyricsDecrypter};
+use lyrics_helper::{KrcDecrypter, QrcDecrypter};
+
+fn main() {
+    let krc_content = "a3JjMTidGsglTQAO96N6R6CsQj70xu/m37M169y3v7RPU+Do3QAL+VO6caa00kJo1dGLHMwLQP1Sv7SlsM90FOeOblfHU2Y=";
+    assert!(KrcDecrypter.decrypt(krc_content).is_ok());
+
+    // 不是十六进制
+    assert_eq!(QrcDecrypter.decrypt("zz"), Err(DecryptError::InvalidInput));
+    // 是十六进制，但解出来不是 zlib 数据
+    assert_eq!(QrcDecrypter.decrypt("00"), Err(DecryptError::DecompressionFailed));
+}
+----
+
 == 技术细节
 
 [cols="1,1,1,2"]
@@ -100,7 +122,7 @@ fn main() {
 | Base64 编码，开头 4 字节为魔数头
 |===
 
-解密实现在 `lyrics-crypto` crate 中，依赖：
+解密实现在 `lyrics-crypto` crate 中（门面路径 `lyrics_helper::decrypter::decrypter::{qrc, krc}`），依赖：
 
 * `flate2` -- zlib 解压（QRC 与 KRC）
 * `base64` -- Base64 编解码（KRC）

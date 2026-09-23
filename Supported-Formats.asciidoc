@@ -117,6 +117,10 @@ QQ 音乐逐字歌词格式：行头给出整行的开始时间与时长，其�
 * 同步类型：`SyllableSynced`
 * 行头格式：`[开始时间ms,行时长ms]`
 * 音节格式：`文本(开始时间ms,时长ms)`，时间为绝对毫秒（与行头同一时间轴，不是相对行首的偏移）
+* 行头的行时长会成为行自身的首尾时间（`LineInfo` 的行时间），与音节时间相互独立——
+  末个音节唱完不等于这行该消失；生成 QRC / KRC / YRC 时行头写回这个行时间
+* 括号内容不是 `开始ms,时长ms` 时按正文处理，归给紧随其后的那个词：`((115,7)Remix(122,36))(158,7)`
+  里只有三个 `(数字,数字)` 是词标签，`(` 由 `(115,7)` 计时
 * 从 QQ 接口取到的是加密串，需 `decrypt_qrc()` 解密（详见 link:Decryption[歌词解密]）
 
 === KRC
@@ -124,6 +128,8 @@ QQ 音乐逐字歌词格式：行头给出整行的开始时间与时长，其�
 酷狗音乐逐字歌词格式，二进制加密。
 
 * 同步类型：`SyllableSynced`
+* 行头格式：`[行开始ms,行时长ms]`，音节格式：`<相对行首的开始ms,时长ms,0>文本`
+* 行头的行时长会成为行自身的结束时间，与音节时间相互独立；行头缺少时长时回退到末个音节
 * 需通过 `decrypt_krc()` 解密后才能解析
 * 解密流程：Base64 解码 → 跳过前 4 字节魔数头（`krc1`）→ 与固定密钥逐字节异或 → zlib 解压 → 去掉正文开头的 UTF-8 BOM
 * 密钥是 `lyrics-crypto` 内的固定常量，不随文件携带
@@ -145,12 +151,16 @@ QQ 音乐逐字歌词格式：行头给出整行的开始时间与时长，其�
 
 === TTML (Apple Music)
 
-Apple Music 使用的 W3C 标准歌词格式，基于 XML。
+Apple Music 使用的 W3C 标准歌词格式，基于 XML；社区歌词库 AMLL TTML DB 也用它。
 
 * 同步类型：`SyllableSynced` 或 `LineSynced`
 * 支持多语言翻译
 * 使用 `<p>` 标签表示行，`<span>` 表示音节
 * 包含对齐方式和样式信息
+* `<head>` 里的 Apple 风格译文（`<itunes:translation>`）与 `<p>` 里的行内注释都能读：
+  AMLL 写的 `<span ttm:role="x-translation" xml:lang="…">` 进入该行的 `translations`，
+  `<span ttm:role="x-roman">` 进入 `pronunciation`，写在 `x-bg` 里的则进入背景和声子行；
+  它们不会混进音节与行文本。两处都有译文时 `<head>` 优先
 
 === Spotify JSON
 
@@ -214,7 +224,7 @@ Lyricify 专用的逐行格式。
 | Lyricify Syllable                 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓
 |===
 
-判定规则来自生成器实现（`lyrics-generators/src/lib.rs` 在结果为空字符串时返回 `None`）：
+判定规则来自生成器实现（`crates/lyrics-generators/src/lib.rs` 在结果为空字符串时返回 `None`）：
 
 * QRC / KRC / YRC / Lyricify Syllable 生成器只输出音节级行，没有音节数据的输入会得到空结果。
 * Lyricify Lines 生成器要求每行同时具备开始时间与结束时间；LRC 只有开始时间，故 LRC → Lyricify Lines 同样为 `None`。

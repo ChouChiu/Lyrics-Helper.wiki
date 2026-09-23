@@ -4,7 +4,7 @@
 
 == 顶层便捷函数
 
-最常用的五个函数被提到了顶层：
+最常用的入口被提到了顶层：
 
 [cols="2,3"]
 |===
@@ -16,17 +16,26 @@
 | `parse(input: &str, raw_type: LyricsRawTypes) -> Option<LyricsData>`
 | 按指定格式解析
 
+| `parser_for(raw_type: LyricsRawTypes) -> Option<&'static dyn LyricsParser>`
+| 取某种格式的解析器；信封类型与 `Unknown` 没有解析器
+
 | `generate_string(data: &LyricsData, lyrics_type: LyricsTypes) -> Option<String>`
 | 生成指定格式的文本
+
+| `generator_for(lyrics_type: LyricsTypes) -> Option<&'static dyn LyricsGenerator>`
+| 取某种格式的生成器；TTML、Spotify、Musixmatch 只能解析，没有生成器
 
 | `decrypt_qrc(encrypted: &str) -> Option<String>`
 | 解密 QQ 音乐 QRC 密文（十六进制）
 
 | `decrypt_krc(encrypted: &str) -> Option<String>`
 | 解密酷狗 KRC 密文（Base64）
+
+| `QrcDecrypter` / `KrcDecrypter`
+| 实现 `LyricsDecrypter` 的解密器，失败时返回带原因的 `DecryptError`
 |===
 
-这五个都用 `Option` 表示失败，不会 panic。返回 `None` 的含义各不相同，
+这些函数都用 `Option` 表示失败，不会 panic。返回 `None` 的含义各不相同，
 详见 link:API-Functions[解析 / 生成 / 解密]。
 
 == 模块地图
@@ -41,22 +50,25 @@
 | `lyrics-core` 的模型与枚举（glob re-export，直接在顶层）
 
 | `lyrics_helper::helpers::*`
-| 类型检测、字符串/时间/中文工具、歌词优化 -- 见 link:Helpers[辅助工具]
+| 类型检测、字符串/时间/中文工具、歌词优化、书写约定、逐词计时 -- 见 link:Helpers[辅助工具]
 
 | `lyrics_helper::traits::*`
 | `LyricsParser` / `LyricsGenerator` / `LyricsDecrypter`
 
-| `lyrics_helper::parsers::*`
-| 每种格式的解析器模块（`lrc_parser`、`qrc_parser`、`ttml_parser` …）
+| `lyrics_helper::parsers::parsers::*`
+| 每种格式的解析器模块（`lrc_parser`、`qrc_parser`、`ttml_parser` …）与解析器类型（`LrcParser` …）
+
+| `lyrics_helper::parsers::xml_utils`
+| QRC XML 信封的清洗与查找
 
 | `lyrics_helper::generators::*`
-| 每种格式的生成器模块，以及带选项的 `generate_with_options`
+| 每种格式的生成器模块（`lrc_generator` 与 `lyricify_lines_generator` 另有带选项的 `generate_with_options`）与生成器类型（`LrcGenerator` …）
 
 | `lyrics_helper::decrypter::*`
-| QRC/KRC 解密、QRC XML 清洗、网易云 eapi 参数加密
+| QRC/KRC 解密、网易云 eapi 参数加密（路径为 `decrypter::decrypter::{qrc, krc, netease}`）
 
 | `lyrics_helper::searchers::*` ^[search]^
-| `Searcher` trait、8 个平台实现、匹配度计算与高级搜索函数
+| `Searcher` trait、9 个歌词源的实现、匹配度计算与高级搜索函数
 
 | `lyrics_helper::providers::web::*` ^[search]^
 | 各平台的 HTTP 客户端（搜索、取歌词）
@@ -95,5 +107,5 @@
 | link:Examples[使用示例]
 
 | 升级版本
-| link:Migration-0.4[从 0.3 升级到 0.4]、link:Migration-0.3[从 0.2 升级到 0.3]、link:Migration-0.2[从 0.1 升级到 0.2]
+| link:Migration-0.5[从 0.4 升级到 0.5]、link:Migration-0.4[从 0.3 升级到 0.4]、link:Migration-0.3[从 0.2 升级到 0.3]、link:Migration-0.2[从 0.1 升级到 0.2]
 |===

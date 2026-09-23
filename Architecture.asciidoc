@@ -6,49 +6,50 @@ Cargo workspace，6 个 crate：
 
 ----
 Lyrics-Helper/
-├── Cargo.toml                 # workspace 定义（虚拟 manifest，无根 package）
-├── lyrics-core/               # 模型、trait、辅助工具
-│   └── src/
-│       ├── models/            # LyricsData, LineInfo, SyllableItem, TrackMetadata, 枚举
-│       ├── traits/            # LyricsParser, LyricsGenerator, LyricsDecrypter
-│       └── helpers/           # type_helper, string_helper, math_helper,
-│           │                  # offset_helper, chinese_helper
-│           └── optimization/  # 歌词优化：音节合并、大小写规范化、信息行识别等
-├── lyrics-parsers/            # 每种格式一个解析器
-├── lyrics-generators/         # 每种格式一个生成器
-├── lyrics-crypto/             # QRC/KRC 解密、QRC XML 清洗、网易云 eapi 参数加密
-├── lyrics-search/             # 各平台搜索与歌词获取（search feature）
-│   └── src/
-│       ├── error.rs           # crate 级错误类型 SearchError
-│       ├── providers/web/     # 各平台 HTTP 客户端（base_api + 每平台 api/response）
-│       └── searchers/         # Searcher trait、各平台实现、匹配度计算
-└── lyrics-helper/             # 门面 crate
-    ├── src/lib.rs             # re-export + 顶层便捷函数
-    ├── tests/                 # 集成测试与 test_data/ fixtures
-    └── examples/              # demo / search_test / search_lyrics_test
+├── Cargo.toml                     # workspace 定义（虚拟 manifest，无根 package）
+└── crates/
+    ├── lyrics-core/               # 模型、trait、辅助工具
+    │   └── src/
+    │       ├── models/            # LyricsData, LineInfo, SyllableItem, TrackMetadata, 枚举
+    │       ├── traits/            # LyricsParser, LyricsGenerator, LyricsDecrypter
+    │       └── helpers/           # type_helper, string_helper, math_helper, offset_helper,
+    │           │                  # chinese_helper, conventions, word_timing
+    │           └── optimization/  # 歌词优化：音节合并、大小写规范化、信息行识别等
+    ├── lyrics-parsers/            # 每种格式一个解析器，外加 QRC XML 信封工具 xml_utils
+    ├── lyrics-generators/         # 每种格式一个生成器
+    ├── lyrics-crypto/             # QRC/KRC 解密、网易云 eapi 参数加密
+    ├── lyrics-search/             # 各平台搜索与歌词获取（search feature）
+    │   └── src/
+    │       ├── error.rs           # crate 级错误类型 SearchError
+    │       ├── providers/web/     # 各平台 HTTP 客户端（base_api + 每平台 api/response）
+    │       └── searchers/         # Searcher trait、各平台实现、匹配度与渐进式搜索
+    └── lyrics-helper/             # 门面 crate
+        ├── src/lib.rs             # re-export + 顶层便捷函数
+        ├── tests/                 # 集成测试与 test_data/ fixtures
+        └── examples/              # demo / search_test / search_lyrics_test
 ----
 
-示例只存在于 `lyrics-helper/examples/`。仓库根目录不再有 `examples/`——
-那份是重复副本，且因为 workspace 是虚拟 manifest，cargo 从未编译过它。
+示例只存在于 `crates/lyrics-helper/examples/`。workspace 是虚拟 manifest，
+根目录下没有 package，也就没有可放示例的地方。
 
 == Crate 依赖关系
 
 ----
-                 lyrics-core
-                      │
-      ┌───────────────┼───────────────┐
-      │               │               │
-lyrics-parsers  lyrics-generators  lyrics-crypto
-      │               │               │
-      │               │               └──► lyrics-search
-      │               │                      │
-      └───────────────┴──────────────────────┘
-                      │
-                 lyrics-helper
+lyrics-core
+  ├─► lyrics-parsers
+  ├─► lyrics-generators
+  └─► lyrics-crypto
+
+lyrics-core + lyrics-crypto + lyrics-parsers ─► lyrics-search
+以上 5 个（lyrics-search 可选）              ─► lyrics-helper
 ----
 
-`lyrics-search` 同时依赖 `lyrics-core` 与 `lyrics-crypto`（取歌词时要解密 QRC、
-要给网易云 eapi 请求算 `params`）。`lyrics-helper` 依赖前面全部 5 个。
+`lyrics-search` 依赖 `lyrics-core`、`lyrics-crypto`（取歌词时要解密 QRC、要给网易云 eapi
+请求算 `params`）与 `lyrics-parsers`（QQ 音乐的 QRC XML 信封要靠 `xml_utils` 拆开）。
+`lyrics-helper` 依赖前面全部 5 个。
+
+分层由 Cargo manifest 本身保证：一个 crate 只能看到它声明依赖的 crate。需要共用的工具
+往下放进 `lyrics-core`，而不是给上层 crate 加一条依赖边。
 
 === 各 crate 的外部依赖
 
@@ -67,13 +68,12 @@ lyrics-parsers  lyrics-generators  lyrics-crypto
 | 只有 `lyrics-core`
 
 | `lyrics-crypto`
-| `lyrics-core`、`flate2`（zlib）、`base64`、`regex`、`quick-xml`、
-  `aes` + `md-5`（网易云 eapi 参数加密）
+| `lyrics-core`、`flate2`（zlib）、`base64`、`aes` + `md-5`（网易云 eapi 参数加密）
 
 | `lyrics-search`
-| `lyrics-core`、`lyrics-crypto`、`serde` + `serde_json`、`regex`；
-  `search` feature 下额外引入 `reqwest`、`tokio`、`async-trait`、
-  `urlencoding`、`rand`、`base64`
+| 全部依赖都挂在 `search` feature 下：`lyrics-core`、`lyrics-crypto`、`lyrics-parsers`、
+  `serde` + `serde_json`、`regex`、`reqwest`（0.13，`json` / `form` / `rustls`）、`tokio`、
+  `async-trait`、`urlencoding`、`rand`、`base64`
 
 | `lyrics-helper`
 | 以上全部（`lyrics-search` 可选）
@@ -98,25 +98,32 @@ use lyrics_helper::*;
 ----
 
 它做两件事：把子 crate 挂成模块（`parsers`、`generators`、`decrypter`、
-`search`、`searchers`、`providers`），以及把最常用的 5 个函数提到顶层
-（`parse`、`parse_auto`、`generate_string`、`decrypt_qrc`、`decrypt_krc`）。
+`search`、`searchers`、`providers`），以及把最常用的入口提到顶层
+（`parse`、`parse_auto`、`parser_for`、`generate_string`、`generator_for`、
+`decrypt_qrc`、`decrypt_krc`、`QrcDecrypter`、`KrcDecrypter`，开启 `search` 时还有 `SearchError`）。
 `lyrics_core::*` 是 glob re-export，所以 `LyricsData`、`LineInfo`、
 `LyricsRawTypes` 这些模型可以直接从 `lyrics_helper` 拿到。
 
-=== trait 与自由函数并存
+=== trait 与查表分发
 
-`lyrics-core/src/traits/` 定义了三个 trait：
+`crates/lyrics-core/src/traits/` 定义了三个 trait：
 
 * `LyricsParser` -- `parse()` + `raw_type()`
 * `LyricsGenerator` -- `generate()` + `lyrics_type()`
 * `LyricsDecrypter` -- `decrypt()` + `decrypt_bytes()`
 
-它们描述的是统一接口，但*实际的解析与生成都以自由函数提供*，由
-`parsers::parse_lyrics()` 与 `generators::generate_string()` 按格式分发。
-目前全仓库只有 `KrcDecrypter` 一个类型实现了其中的 trait（`LyricsDecrypter`）。
+每种格式都有一个零大小类型实现对应的 trait：解析器（`LrcParser`、`QrcParser` …）由
+`define_parsers!` 宏生成，生成器（`LrcGenerator`、`QrcGenerator` …）由 `define_generators!`
+宏生成，解密器是 `QrcDecrypter` 与 `KrcDecrypter`。`parser_for(raw_type)` 与
+`generator_for(lyrics_type)` 按格式查表返回 `&'static dyn` trait 对象，
+`parse` / `parse_auto` / `generate_string` 只是它们的薄包装。
 
-也就是说：trait 目前更像是给下游扩展预留的接口，而不是内部的调度机制。
-写代码时直接用自由函数即可。
+新增一种格式只需要：写它的模块、在 `define_*!` 宏里加一行、在查表函数里加一个分支。
+
+行格式的 QRC、KRC、Lyricify Syllable / Lines 共用一条解析流水线
+（`crates/lyrics-parsers/src/parsers/mod.rs`）：先建好只有文件信息的 `LyricsData`，
+再剥掉开头的 `[key:value]` 属性行，把 `offset` 交给各格式的行解析，最后统一用
+`offset_helper` 平移时间。
 
 === 数据模型层次
 
@@ -129,7 +136,7 @@ LyricsData
 │                                     // General / Krc / Spotify 三种变体
 ├── lines: Option<Vec<LineInfo>>
 │   ├── Line          { text, start_time, end_time, alignment, sub_line }
-│   ├── Syllable      { syllables, alignment, sub_line }
+│   ├── Syllable      { syllables, start_time, end_time, alignment, sub_line }
 │   ├── FullLine      { …Line 的全部 + translations, pronunciation }
 │   └── FullSyllable  { …Syllable 的全部 + translations, pronunciation }
 ├── writers: Option<Vec<String>>
@@ -140,7 +147,8 @@ LyricsData
 ----
 
 四个 `LineInfo` 变体都带 `sub_line`（背景和声，可递归嵌套）与 `alignment`；
-`Full*` 两个变体额外带多语言翻译与拼音。音节行的 `syllables` 是
+`Full*` 两个变体额外带多语言翻译与拼音。音节行的 `start_time` / `end_time` 是行自身的
+时间（`Option`，为 `None` 时回退到首尾音节）。音节行的 `syllables` 是
 `Vec<SyllableItem>`，其中单个元素可能是普通音节，也可能是同一单词内被合并的
 `FullSyllableInfo`——详见 link:API-Data-Structures[数据结构]。
 
@@ -148,11 +156,14 @@ LyricsData
 
 本项目是 https://github.com/WXRIW/Lyricify-Lyrics-Helper[WXRIW/Lyricify-Lyrics-Helper]
 （C#）的 Rust 重写，多数模块逐函数对应，注释里常直接标注对应的 C# 类型或方法名。
-有意偏离上游的地方都会在文档注释里写明原因，目前主要有三处：
+有意偏离上游的地方都会在文档注释里写明原因，目前主要有这几处：
 
 * KRC 解密按 BOM 判定而不是无条件丢首字符（见 link:Decryption[歌词解密]）
 * `SyllableItem` 不实现 `PartialEq`（见 link:Migration-0.3[从 0.2 升级到 0.3]）
 * `FullSyllableInfo` 不缓存聚合值（见 link:Migration-0.4[从 0.3 升级到 0.4]）
+* 音节行带自己的行时间，QRC / KRC 保留行头的行时长（见 link:Migration-0.5[从 0.4 升级到 0.5]）
+
+`helpers::conventions` 与 `helpers::word_timing` 是上游没有的功能，见 link:Helpers[辅助工具]。
 
 == Feature 开关
 
@@ -160,7 +171,7 @@ LyricsData
 
 [source,toml]
 ----
-# lyrics-helper/Cargo.toml
+# crates/lyrics-helper/Cargo.toml
 [features]
 default = ["search"]
 search = ["lyrics-search"]

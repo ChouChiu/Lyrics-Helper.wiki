@@ -115,7 +115,7 @@ println!("检测到格式: {:?}", detected);
 pub fn add_offset(lines: &mut [LineInfo], offset: i32)
 ----
 
-对所有歌词行应用时间偏移（毫秒）。实现为 `start_time -= offset`，因此**正值使时间戳前移（歌词提前出现），负值使时间戳后移**（与 LRC `[offset:]` 标签语义一致）。递归处理子行。支持所有四种 `LineInfo` 变体。
+对所有歌词行应用时间偏移（毫秒）。实现为 `start_time -= offset`，因此**正值使时间戳前移（歌词提前出现），负值使时间戳后移**（与 LRC `[offset:]` 标签语义一致）。递归处理子行。支持所有四种 `LineInfo` 变体；音节行的行时间（`start_time` / `end_time` 字段）与各音节时间一起平移。
 
 [source,rust]
 ----
@@ -141,6 +141,16 @@ pub fn add_offset_to_syllables(syllables: &mut [SyllableInfo], offset: i32)
 ----
 
 直接对音节列表应用时间偏移，同时调整 `start_time` 和 `end_time`。
+
+=== `add_offset_to_syllable_items`
+
+[source,rust]
+----
+pub fn add_offset_to_syllable_items(syllables: &mut [SyllableItem], offset: i32)
+----
+
+对音节项列表应用时间偏移，合并音节的每个子音节都会平移。0.5 之前它在
+`models::syllable_info` 里，现在所有平移时间的函数都在 `offset_helper`。
 
 == 中文处理 (`chinese_helper`)
 
@@ -262,6 +272,121 @@ pub fn max_opt(a: Option<i32>, b: Option<i32>) -> Option<i32>
 
 返回两个 `Option<i32>` 中的较大值。两个都为 `None` 时返回 `None`。
 
+== 书写约定 (`conventions`)
+
+QRC、LRC、KRC、YRC 都没有「这一句是第二个声部」「这一句是背景和声」这样的字段，转录者
+是把它们写进文本里的：`歌手名：` 开头的行或独占一行的标签是对唱分边，行内括号短语是背景
+和声，逗号结尾的行由下一行续上。本模块把这些约定读进 `LineInfo` 本来就有的 `alignment` 与
+`sub_line`。
+
+规则只认转录明写的东西：对唱标签必须点到该曲目的歌手之一，括号里要有字母或数字才算被唱出来
+的一句，行尾的标点与大小写决定句子是否继续。宁可漏判，也不瞎判。
+
+[cols="1,3"]
+|===
+| 函数 | 作用
+
+| `apply_speaker_labels(lines: &mut Vec<LineInfo>, artists: &[String])`
+| 把点到 `artists` 之一的标签读成分边：署名第一位是 `Left`，其余是 `Right`；合唱、合、齐唱、
+  Both、All 交回 `Left`。独占一行的标签与本来就空着的行会被删掉，调用后行数可能变少
+
+| `split_background_vocals(lines: &mut [LineInfo])`
+| 把逐词计时行里的括号短语切出来，变成该行的子行（背景和声）
+
+| `unwrap_brackets(text: &str) -> String`
+| 去掉短语及其译文外面的那对括号
+
+| `fold_bracketed_echoes(lines: &mut Vec<LineInfo>)`
+| 把独占一行（或连续几行）的括号句并进它所回答的那一行，作为子行
+
+| `merge_continued_lines(lines: &mut Vec<LineInfo>)`
+| 把断开写的一句话并回开始它的那一行，文字、译文、背景和声与结束时间一起合并，拼音不合并
+|===
+
+[IMPORTANT]
+====
+这些变换*不会*被任何解析器自动调用：它们会搬动括号里的文字、删除只有标签的行、合并断开的
+行，对已有格式的解析结果是破坏性改动，而且需要曲目的歌手列表。按需调用，建议顺序是
+`apply_speaker_labels` -> `split_background_vocals` -> 配对翻译 -> `fold_bracketed_echoes`
+-> `merge_continued_lines`。
+====
+
+[source,rust]
+----
+use lyrics_helper::helpers::conventions::{apply_speaker_labels, split_background_vocals};
+use lyrics_helper::{LineInfo, LyricsAlignment, SyllableInfo};
+
+// 转录写下来的样子：独占一行的标签，加上一行里带括号短语的歌词
+let mut lines = vec![
+    LineInfo::new_line("某某：".to_string(), Some(0), None),
+    LineInfo::new_syllable_with_time(
+        vec![
+            SyllableInfo::new("Hold ".to_string(), 1_000, 1_500).into(),
+            SyllableInfo::new("on (ohyeah)".to_string(), 1_500, 2_500).into(),
+        ],
+        Some(1_000),
+        None,
+    ),
+];
+
+apply_speaker_labels(&mut lines, &["某某".to_string()]);
+split_background_vocals(&mut lines);
+
+assert_eq!(lines.len(), 1, "只有标签的那一行被删掉了");
+assert_eq!(lines[0].text_from_any(), "Hold on");
+assert_eq!(lines[0].alignment(), LyricsAlignment::Left);
+assert_eq!(
+    lines[0].sub_line().map(LineInfo::text_from_any).as_deref(),
+    Some("ohyeah")
+);
+----
+
+== 跨文档逐词计时 (`word_timing`)
+
+[source,rust]
+----
+pub fn apply_word_timings(lines: &mut [LineInfo], word_lines: &[LineInfo])
+----
+
+网易云的逐字歌词（YRC）是独立的第二份文档，它的文字是时间表而不是给人读的转录：分隔符被
+吃掉、括号当标签用、打码的词与正文对不上。`apply_word_timings` 保留行级转录（`lines`）的
+文字，只取逐词文档（`word_lines`）的时间：
+
+* 两份文档按开始时间顺序配对，相差不超过 1000 毫秒才算同一行，每个逐词行只配一次；
+  没有词或没有开始时间的逐词行不参与配对，子行也不参与
+* 每个词吃掉转录里「到它最后一个词字符为止」的字符，分隔符归前一个词，因此一行的音节
+  拼起来精确等于原文
+* 对不齐就整行放弃：保留原有行时间、不带词时间，绝不部分贴合
+* 配上词的行变为 `Syllable` / `FullSyllable`，行时间、分边、子行、翻译与拼音保留；
+  合并音节按一个词处理，子音节按同样的规则分字符、各自的时间保留
+
+[source,rust]
+----
+use lyrics_helper::helpers::word_timing::apply_word_timings;
+use lyrics_helper::{LineInfo, SyllableInfo};
+
+// 行级转录：这一行该显示的文字
+let mut rows = vec![LineInfo::new_line(
+    "Ugh, you're a monster".to_string(),
+    Some(90),
+    Some(2160),
+)];
+// 逐词文档：同一行的词及其时间（词之间的分隔符被吃掉）
+let words = vec![LineInfo::new_syllable(vec![
+    SyllableInfo::new("Ugh".to_string(), 90, 420).into(),
+    SyllableInfo::new("you're ".to_string(), 420, 690).into(),
+    SyllableInfo::new("a ".to_string(), 690, 960).into(),
+    SyllableInfo::new("monster".to_string(), 960, 2160).into(),
+])];
+
+apply_word_timings(&mut rows, &words);
+
+let syllables = rows[0].syllables().expect("配上词后是音节行");
+assert_eq!(syllables[0].text(), "Ugh, "); // 逗号与空格归前一个词
+assert_eq!(syllables[1].start_time(), 420);
+assert_eq!(rows[0].text_from_any(), "Ugh, you're a monster");
+----
+
 == 优化工具 (`optimization`)
 
 与上游 `Helpers/Optimization` 一一对应的歌词优化函数。除下表的整篇入口外，
@@ -335,6 +460,15 @@ pub fn max_opt(a: Option<i32>, b: Option<i32>) -> Option<i32>
 
 | 去掉开头的制作人员信息行
 | `optimization::info_lines::heading_info_lines_count()`
+
+| 从 `歌手名：` 标签读出对唱分边
+| `conventions::apply_speaker_labels()`
+
+| 把行内括号短语变成背景和声
+| `conventions::split_background_vocals()`
+
+| 用 YRC 的词时间给 LRC 转录加逐字
+| `word_timing::apply_word_timings()`
 |===
 
 == 相关页面

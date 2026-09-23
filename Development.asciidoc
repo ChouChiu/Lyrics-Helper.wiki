@@ -10,7 +10,8 @@
 
 == 常用命令
 
-所有命令都在 workspace 根目录执行，不要在子 crate 目录里跑：
+六个 crate 都放在 `crates/` 下（`crates/lyrics-core`、`crates/lyrics-helper` 等），
+workspace 定义在根目录的 `Cargo.toml`。所有命令都在 workspace 根目录执行，不要在子 crate 目录里跑：
 
 [source,bash]
 ----
@@ -42,14 +43,14 @@ cargo clippy --workspace --no-default-features
 
 == 运行示例
 
-示例位于 `lyrics-helper/examples/`，从 workspace 根目录运行：
+示例位于 `crates/lyrics-helper/examples/`，从 workspace 根目录运行：
 
 [source,bash]
 ----
 cargo run --example demo -- parsers-demo
 cargo run --example demo -- generators-demo
-cargo run --example demo -- parse lyrics-helper/tests/test_data/LrcDemo.txt lrc
-cargo run --example demo -- generate lyrics-helper/tests/test_data/QrcDemo.txt qrc lrc
+cargo run --example demo -- parse crates/lyrics-helper/tests/test_data/LrcDemo.txt lrc
+cargo run --example demo -- generate crates/lyrics-helper/tests/test_data/QrcDemo.txt qrc lrc
 
 # 以下两个需要网络
 cargo run --example search_test
@@ -58,11 +59,11 @@ cargo run --example search_lyrics_test
 
 == 测试
 
-* 集成测试在 `lyrics-helper/tests/parser_tests.rs`，覆盖全部解析器、生成器与解密器
-* 测试数据在 `lyrics-helper/tests/test_data/`，每种格式一个示例文件
+* 集成测试在 `crates/lyrics-helper/tests/parser_tests.rs`，覆盖全部解析器、生成器与解密器
+* 测试数据在 `crates/lyrics-helper/tests/test_data/`，每种格式一个示例文件
 * 测试用相对路径（`tests/test_data/*.txt`）读取 fixture——Cargo 跑测试时会把
   工作目录设为该 crate 根目录，所以从 workspace 根目录执行 `cargo test` 也能正确解析
-* dev-dependency 只有 `pretty_assertions`，用于可读的断言 diff
+* 门面 crate 的 dev-dependency 只有 `tokio`，给异步测试用
 
 单元测试与被测代码同文件（`#[cfg(test)] mod tests`），这是本仓库的惯例。
 
@@ -73,7 +74,7 @@ cargo run --example search_lyrics_test
 
 * 行为以上游为准，注释里习惯标注对应的 C# 类型/方法名
 * 有意偏离上游的地方要在文档注释里写清楚原因（例如 KRC 的 BOM 处理、
-  `SyllableItem` 不实现 `PartialEq`）
+  `SyllableItem` 不实现 `PartialEq`、QRC/KRC 保留行头的行时长）
 
 == 相关页面
 
